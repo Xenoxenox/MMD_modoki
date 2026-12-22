@@ -81,13 +81,14 @@ export function installAutomationAppBridge(report: (code: string, data?: Record<
         }
         return registration;
     }
-    function requestEditor(entry: PublishedWindow, tool: AutomationToolName, args: unknown): Promise<AutomationResult> {
+    function requestEditor(entry: PublishedWindow, tool: AutomationToolName, args: unknown, includeViewportPhysics = false): Promise<AutomationResult> {
         if (!entry.state.enabled || entry.window.isDestroyed()) return Promise.reject(new AutomationError("MCP_DISABLED"));
         const requestId = randomUUID();
         return new Promise((resolve, reject) => {
             const timer = setTimeout(() => { pending.delete(requestId); reject(new AutomationError("EDITOR_TIMEOUT")); }, 10_000);
             pending.set(requestId, { owner: entry.window.webContents.id, resolve, reject, timer });
-            entry.window.webContents.send("automation:request", { requestId, sessionId: entry.state.sessionId, grant: entry.state.grant, tool, args });
+            entry.window.webContents.send("automation:request", { requestId, sessionId: entry.state.sessionId, grant: entry.state.grant, tool, args,
+                ...(includeViewportPhysics ? { includeViewportPhysics } : {}) });
         });
     }
     const capturing = new Set<number>();
@@ -134,20 +135,21 @@ export function installAutomationAppBridge(report: (code: string, data?: Record<
                 const result = await captureViewportSequence(input, {
                     validate, now: () => performance.now(), wait: ms => new Promise(resolve => setTimeout(resolve, ms)),
                     capture: async () => {
-                        const before = await requestEditor(entry, "mmd_capture_viewport", { target: input.target });
+                        const before = await requestEditor(entry, "mmd_capture_viewport", { target: input.target }, input.includePhysicsDiagnostics);
                         validate();
                         const picture = await captureViewportImage(entry.window, before.data.rect as ViewportRect, input.maxEdge);
                         const capturedAt = new Date().toISOString();
                         const jpeg = picture.toJPEG(80);
                         if (jpeg.length > 4 * 1024 * 1024) throw new AutomationError("CAPTURE_TOO_LARGE");
-                        const after = await requestEditor(entry, "mmd_get_context", { target: input.target, detail: "summary" });
+                        const after = await requestEditor(entry, "mmd_get_context", { target: input.target, detail: "summary" }, input.includePhysicsDiagnostics);
                         validate();
                         if ((after.data.target as { sceneGeneration: number }).sceneGeneration !== input.target.sceneGeneration) throw new AutomationError("SCENE_CHANGED");
                         return { data: { capturedAt, ...picture.getSize(), frameBefore: before.data.frame, frameAfter: after.data.frame,
                             editRevisionBefore: before.data.editRevision, editRevisionAfter: after.data.editRevision,
                             playingBefore: before.data.playing, playingAfter: after.data.playing,
                             materialMode: after.data.materialMode, backend: after.data.backend },
-                        image: { data: jpeg.toString("base64"), mimeType: "image/jpeg" } };
+                        image: { data: jpeg.toString("base64"), mimeType: "image/jpeg" },
+                        physicsBefore: before.viewportPhysics, physicsAfter: after.viewportPhysics };
                     },
                 });
                 return { ...result, data: { ...result.data, target: input.target, maxEdge: input.maxEdge, jpegQuality: 80 } };

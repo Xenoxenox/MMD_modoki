@@ -58,6 +58,24 @@ describe("MCP HTTP foundation", () => {
             expect(JSON.stringify(result.json)).not.toContain("SECRET_MODEL_BYTES");
         }
     });
+    it.each([true, false])("exposes sequence diagnostics in compact input and JSON text (modern=%s)", async modern => {
+        const token = randomBytes(32).toString("base64url");
+        const connection = await startAutomationListener({ port: 0, token, appVersion: "test", onError: () => undefined,
+            dispatch: async (tool, args) => ({ data: { requested: tool === "mmd_capture_viewport_sequence" && args !== null && typeof args === "object"
+                && "includePhysicsDiagnostics" in args && args.includePhysicsDiagnostics === true,
+                physics: { observation: "paused_advancing", totalSyncStepDelta: 2, resetObserved: false, convergence: "not_observed" } } }),
+        });
+        listeners.push(connection);
+        const connected = { ...connection, token };
+        const listing = await rpc(connected, "tools/list", {}, modern);
+        const sequence = listing.json.result.tools.find((item: { name: string }) => item.name === "mmd_capture_viewport_sequence");
+        expect(sequence.inputSchema.properties.includePhysicsDiagnostics).toMatchObject({ type: "boolean", default: false });
+        const target = { editorSessionId: "00000000-0000-0000-0000-000000000000", sceneGeneration: 1 };
+        const called = await rpc(connected, "tools/call", { name: "mmd_capture_viewport_sequence", arguments: { target, includePhysicsDiagnostics: true } }, modern);
+        const result = called.json.result;
+        expect(result.structuredContent).toMatchObject({ requested: true, physics: { observation: "paused_advancing" } });
+        expect(JSON.parse(result.content.find((item: { type: string }) => item.type === "text").text)).toEqual(result.structuredContent);
+    });
     it("registers only explicit editor operations and rejects model/file payload requests before dispatch", async () => {
         let calls = 0;
         const token = randomBytes(32).toString("base64url");

@@ -50,6 +50,12 @@ for (const backend of ["frameGraph", "classic"]) test(`MCP viewport sequence obs
         expect(still.isError).not.toBe(true);
         expect(still.structuredContent.capturedFrames).toBe(2);
         expect(still.structuredContent.frames.every(frame => frame.frameBefore === before.frame && frame.frameAfter === before.frame)).toBe(true);
+        expect(still.structuredContent).not.toHaveProperty("physics");
+        expect(still.content.filter(item => item.type === "image")).toHaveLength(2);
+        const tofuDiagnostics = await rpc("mmd_capture_viewport_sequence", { target, durationSeconds: 1, fps: 1, includePhysicsDiagnostics: true });
+        expect(tofuDiagnostics.isError).not.toBe(true);
+        expect(tofuDiagnostics.structuredContent.physics).toMatchObject({ observation: "no_active_dynamic_bodies", convergence: "not_observed" });
+        expect(tofuDiagnostics.structuredContent.frames[0].physics).toMatchObject({ activeDynamicBodyCountBefore: 0, activeDynamicBodyCountAfter: 0 });
         expect((await context()).editRevision).toBe(before.editRevision);
 
         const reports = [];
@@ -126,14 +132,52 @@ for (const backend of ["frameGraph", "classic"]) test(`MCP viewport sequence obs
         const reportPath = testInfo.outputPath("sequence-timing.json");
         await writeFile(reportPath, JSON.stringify(reports, null, 2));
         await testInfo.attach("sequence-timing", { path: reportPath, contentType: "application/json" });
+        await page.evaluate(path => window.mmdModokiE2e.loadModel(path), resolve(import.meta.dirname, "../fixtures/external-parent/dynamic-follower.pmx"));
+        const dynamicTarget = (await context()).target;
+        await page.locator("#current-frame").fill("0");
+        await page.locator("#current-frame").press("Enter");
+        const dynamicBefore = await context();
+        const physicsCapture = { target: dynamicTarget, durationSeconds: 2, fps: 2, includePhysicsDiagnostics: true };
+        const pausedDiagnostics = await rpc("mmd_capture_viewport_sequence", physicsCapture);
+        expect(pausedDiagnostics.isError).not.toBe(true);
+        expect(pausedDiagnostics.structuredContent.physics.observation).toBe("paused_advancing");
+        expect(pausedDiagnostics.structuredContent.physics).toMatchObject({ convergence: "not_observed", resetObserved: false });
+        expect(pausedDiagnostics.structuredContent.frames.every(frame => frame.backend === backend && frame.frameBefore === 0 && frame.frameAfter === 0
+            && ["Bullet MPR", "Bullet SPR"].includes(frame.physics.physicsBackend) && frame.physics.physicsEvaluationAfter === "Immediate"
+            && frame.physics.activeDynamicBodyCountBefore > 0)).toBe(true);
+        expect(pausedDiagnostics.structuredContent.physics.totalSyncStepDelta).toBeGreaterThan(0);
+        expect(JSON.stringify(pausedDiagnostics.structuredContent)).not.toMatch(/rigidBodyName|boneName|trajectory|meshGeometry|texturePath|filePath/);
+        expect((await context()).editRevision).toBe(dynamicBefore.editRevision);
+        await page.locator("#viewport-seek-play-toggle").click();
+        await expect.poll(async () => (await context()).playing).toBe(true);
+        const playingDiagnostics = await rpc("mmd_capture_viewport_sequence", physicsCapture);
+        expect(playingDiagnostics.isError).not.toBe(true);
+        expect(playingDiagnostics.structuredContent.physics.observation).toBe("playing_advancing");
+        await page.locator("#viewport-seek-play-toggle").click();
+        await expect.poll(async () => (await context()).playing).toBe(false);
+        const initialResetCount = await count();
+        const resetCapture = rpc("mmd_capture_viewport_sequence", { ...physicsCapture, durationSeconds: 3, fps: 1 });
+        await expect.poll(count).toBeGreaterThan(initialResetCount);
+        await page.locator('.app-menu-trigger[data-i18n="menu.physics"]').click();
+        const physicsToggle = page.locator('[data-menu-command="physics.togglePhysics"]');
+        await physicsToggle.click();
+        await expect(physicsToggle).toHaveAttribute("aria-checked", "false");
+        const resetDiagnostics = await resetCapture;
+        expect(resetDiagnostics.structuredContent.physics).toMatchObject({ observation: "reset_during_sequence", totalSyncStepDelta: null, resetObserved: true });
+        const disabledDiagnostics = await rpc("mmd_capture_viewport_sequence", { ...physicsCapture, durationSeconds: 1 });
+        expect(disabledDiagnostics.isError).not.toBe(true);
+        expect(disabledDiagnostics.structuredContent.physics.observation).toBe("physics_disabled");
+        await testInfo.attach("physics-observations", { body: JSON.stringify({ paused: pausedDiagnostics.structuredContent,
+            playing: playingDiagnostics.structuredContent, reset: resetDiagnostics.structuredContent, disabled: disabledDiagnostics.structuredContent }), contentType: "application/json" });
+
         const captureReportPath = testInfo.outputPath("viewport-capture.json");
         await writeFile(captureReportPath, JSON.stringify(captureReports, null, 2));
         await testInfo.attach("viewport-capture", { path: captureReportPath, contentType: "application/json" });
 
         const initialCount = await count();
-        const pending = rpc("mmd_capture_viewport_sequence", { target, durationSeconds: 5, fps: 2 }).catch(() => null);
+        const pending = rpc("mmd_capture_viewport_sequence", { ...physicsCapture, durationSeconds: 5 }).catch(() => null);
         await expect.poll(count).toBeGreaterThan(initialCount);
-        const conflict = await rpc("mmd_capture_viewport", { target });
+        const conflict = await rpc("mmd_capture_viewport", { target: dynamicTarget });
         expect(conflict.structuredContent.error.code).toBe("CAPTURE_BUSY");
         dialog = await settings(page);
         await dialog.getByLabel("MCPを有効にする", { exact: true }).click();

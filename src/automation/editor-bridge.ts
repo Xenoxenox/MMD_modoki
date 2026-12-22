@@ -131,7 +131,7 @@ export function connectAutomationEditor(manager: MmdManager, ui: UIController): 
         }
         if (args.target && (args.target.editorSessionId !== state.sessionId || (request.tool !== "mmd_get_context" && args.target.sceneGeneration !== sceneGeneration))) throw new AutomationError("SCENE_CHANGED");
         if (request.tool === "mmd_get_context") {
-            return { data: before };
+            return { data: before, ...(request.includeViewportPhysics ? { viewportPhysics: manager.getPhysicsObservation() } : {}) };
         }
         if (!args.target) throw new AutomationError("TARGET_REQUIRED");
         if (request.tool === "mmd_list_menu_items") {
@@ -240,7 +240,8 @@ export function connectAutomationEditor(manager: MmdManager, ui: UIController): 
             if (!rect) throw new AutomationError("CAPTURE_UNAVAILABLE", { reason: "viewport_missing" });
             if (rect.width < 1 || rect.height < 1) throw new AutomationError("CAPTURE_UNAVAILABLE", { reason: "invalid_rect" });
             if (busy()) throw new AutomationError("CAPTURE_UNAVAILABLE", { reason: "editor_busy" });
-            return { data: { ...before, physicsEnabled: manager.getPhysicsEnabled(), rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height } } };
+            return { data: { ...before, physicsEnabled: manager.getPhysicsEnabled(), rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height } },
+                ...(request.includeViewportPhysics ? { viewportPhysics: manager.getPhysicsObservation() } : {}) };
         }
         if (request.tool === "mmd_inspect") {
             const input = automationTools.mmd_inspect.schema.parse(args);
