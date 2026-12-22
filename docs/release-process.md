@@ -5,6 +5,7 @@
 ## 目的
 
 - リリースは `vX.Y.Z` 形式の tag を push して行う。
+- Semver build metadata（例: `0.2.5+fork.1`）を配布パッケージに含めたい場合、Git の refname に `+` 文字を含めることができないため、tag 名にはハイフンを用いた `vX.Y.Z-fork.N` 形式とし、`package.json` とビルド成果物のファイル名でのみ `+` 記号を使用する。
 - 配布物のビルドと GitHub Release への asset 添付は [`.github/workflows/build-zips.yml`](../.github/workflows/build-zips.yml) で行う。
 - tag push 時に Windows / macOS / Linux の ZIP と macOS DMG をビルドし、同じ tag 名の prerelease に自動添付する。
 

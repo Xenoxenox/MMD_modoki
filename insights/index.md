@@ -42,9 +42,11 @@ MMD 本体より優先度の低い実験・拡張候補は [Low-priority / Exper
 | verified | [Babylonのregex挿入は同一light文への再一致を避ける](./verified/babylon-regex-injection-must-not-rematch-identical-light-statements.md) | 展開後の複数light等に同じ文があり、MaterialPluginのregex custom codeで処理を足す |
 | verified | [`.x` の逆向き重複 polygon](./verified/x-reversed-duplicate-polygons.md) | 影を切っても両面材質の面がちらつく |
 | observation | [shadow caster が空になった後の残留 map](./observations/shadow-caster-empty-list.md) | PMX / OBJ の削除・再読込後に caster 数、影の参照状態、出力を照合する |
+| observation | [WSL DrvFS 経由の Git コミットにおけるモード変更問題](./observations/drvfs-executable-bit-pollution-in-git.md) | WSL のマウントドライブで npm 実行後、意図しない chmod +x モード変更が生じた場合 |
 | verified | [CSMの中間境界と影距離終端を分ける](./verified/csm-final-distance-cutoff-is-not-cascade-blending.md) | 中間blend・設定影距離・auto boundsの過小評価を区別し、手前柱のtexture比較を最奥壁へ流用しない |
 | verified | [広域表示では WebGPU reverse depth を使う](./verified/webgpu-wide-area-reverse-depth.md) | 大きな near/far 範囲で遠景の面が競合・欠落する |
 | verified | [ボーン移動後のPMX消失では描画位置とboundsを比較する](./verified/pmx-bone-motion-can-outgrow-static-bounds.md) | 移動・接近で消えるmodelの静的boundsとculling回避を確認する |
+| verified | [WebGPU レンダリングの瞬時電力サージとハードリセット防止](./verified/webgpu-transient-power-spikes-cause-hard-reboots.md) | ローカルでの E2E・描画テスト中に原因不明のフリーズや再起動が発生する場合 |
 
 ## Output / performance
 
