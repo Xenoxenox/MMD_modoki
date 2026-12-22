@@ -1,6 +1,30 @@
 import { getLocale, t } from "../i18n";
 import type { MmdModelHeaderPreview } from "../shared/mmd-model-header";
 
+export type ModelCommentConfirmation = "confirmed" | "remembered";
+
+const STORAGE_KEY = "mmd_modoki.modelComment.confirmedFingerprints.v1";
+const MAX_FINGERPRINTS = 200;
+
+export async function modelNoticeFingerprint(header: MmdModelHeaderPreview): Promise<string> {
+    const tuple = [header.format, header.version, header.modelName, header.englishModelName, header.comment, header.englishComment];
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(tuple)));
+    return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
+function readFingerprints(): string[] {
+    try {
+        const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null");
+        if (stored?.version !== 1 || Object.keys(stored).length !== 2 || !Array.isArray(stored.fingerprints) || stored.fingerprints.length > MAX_FINGERPRINTS) return [];
+        const fingerprints: unknown[] = stored.fingerprints;
+        if (!fingerprints.every((digest): digest is string => typeof digest === "string" && digest.length === 64 && /^[0-9a-f]{64}$/.test(digest))) return [];
+        if (new Set(fingerprints).size !== fingerprints.length) return [];
+        return fingerprints;
+    } catch {
+        return [];
+    }
+}
+
 export type ModelCommentNoticeContent = {
     title: string;
     comment: string;
@@ -33,6 +57,8 @@ export class ModelCommentNoticeController {
     private pendingResolve: ((confirmed: boolean) => void) | null = null;
     private currentHeader: MmdModelHeaderPreview | null = null;
     private readonly waitingListeners = new Set<(waiting: boolean) => void>();
+    private confirmationRequest = 0;
+    private fallbackFingerprints: string[] | null = null;
 
     constructor() {
         this.root = document.getElementById("model-comment-notice");
@@ -54,17 +80,40 @@ export class ModelCommentNoticeController {
         });
     }
 
-    public confirm(header: MmdModelHeaderPreview): Promise<boolean> {
+    public async confirm(header: MmdModelHeaderPreview): Promise<ModelCommentConfirmation | null> {
+        const request = ++this.confirmationRequest;
         this.finish(false);
+        const fingerprint = await modelNoticeFingerprint(header);
+        if (request !== this.confirmationRequest) return null;
+        const fingerprints = this.fallbackFingerprints ?? readFingerprints();
+        if (fingerprints.includes(fingerprint)) {
+            this.remember(fingerprint, fingerprints);
+            return "remembered";
+        }
+        if (!this.root) return null;
         this.currentHeader = header;
         this.render();
-        if (!this.root) return Promise.resolve(true);
         this.root.hidden = false;
         this.okButton?.focus();
-        return new Promise<boolean>((resolve) => {
+        const confirmed = await new Promise<boolean>((resolve) => {
             this.pendingResolve = resolve;
             for (const listener of this.waitingListeners) listener(true);
         });
+        if (!confirmed) return null;
+        this.remember(fingerprint, this.fallbackFingerprints ?? readFingerprints());
+        return "confirmed";
+    }
+
+    private remember(fingerprint: string, fingerprints: string[]): void {
+        const next = fingerprints.filter(digest => digest !== fingerprint);
+        next.push(fingerprint);
+        if (next.length > MAX_FINGERPRINTS) next.shift();
+        try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: 1, fingerprints: next }));
+            this.fallbackFingerprints = null;
+        } catch {
+            this.fallbackFingerprints = next;
+        }
     }
 
     public isAwaitingConfirmation(): boolean { return this.pendingResolve !== null; }

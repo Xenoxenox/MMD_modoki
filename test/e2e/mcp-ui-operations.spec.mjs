@@ -73,7 +73,7 @@ for (const backend of ["frameGraph", "classic"]) test(`MCP controls and local UI
             } while (state.status === "running");
             expect(state).toEqual({ operationId: loaded.input.operationId, status: "completed", completedAt: expect.any(String) });
             const completed = await rpc("mmd_get_operation", { target: loaded.input.target, operationId: loaded.input.operationId });
-            expect(completed.structuredContent.status).toBe("completed");
+            expect(completed.structuredContent).toMatchObject({ status: "completed", output: { commentConfirmation: "confirmed" } });
             await expect(page.locator("#model-comment-notice")).not.toBeVisible();
         } finally { subscription.close(); }
         expect((await context()).models).toHaveLength(1);
@@ -153,7 +153,32 @@ for (const backend of ["frameGraph", "classic"]) test(`MCP controls and local UI
             expect((await readFile(filePath)).byteLength).toBeGreaterThan(30);
             const loadedMotion = await finish(await start({ kind: "loadAsset", assetKind: "cameraMotion", filePath }));
             expect(loadedMotion.status, JSON.stringify(loadedMotion)).toBe("completed");
+            expect(loadedMotion.output).not.toHaveProperty("commentConfirmation");
         }
+        const modelPath = resolve(root, "test/fixtures/external-parent/material-switch.pmx");
+        const remembered = await start({ kind: "loadAsset", assetKind: "model", filePath: modelPath });
+        const rememberedSubscription = await rpc.subscribe(remembered.data.completionUri);
+        try {
+            let state;
+            do {
+                const response = await rpc("", { uri: remembered.data.completionUri }, "resources/read");
+                state = JSON.parse(response.contents[0].text);
+                expect(state.phase).not.toBe("waiting_for_user");
+                if (state.status === "running") await rememberedSubscription.next();
+            } while (state.status === "running");
+            expect(state.status).toBe("completed");
+            expect(await finish(remembered)).toMatchObject({ status: "completed", output: { commentConfirmation: "remembered" } });
+            await expect(page.locator("#model-comment-notice")).toBeHidden();
+        } finally { rememberedSubscription.close(); }
+        expect((await context()).models).toHaveLength(2);
+        // An MCP acknowledgement also applies to subsequent GUI imports.
+        await launched.app.evaluate(({ dialog }, path) => {
+            dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] });
+        }, modelPath);
+        await page.locator('.app-menu-trigger[data-i18n="menu.file"]').click();
+        await page.locator('[data-menu-command="file.openModel"]').click();
+        await expect.poll(() => page.evaluate(() => window.mmdModokiE2e.getLoadedModelCount())).toBe(3);
+        await expect(page.locator("#model-comment-notice")).toBeHidden();
         const dialog = await settings(page);
         await dialog.getByLabel("AIからの編集も許可", { exact: true }).click();
         await expect(dialog.locator("[data-mcp-status]")).toContainText("参照のみ");

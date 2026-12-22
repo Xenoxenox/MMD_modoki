@@ -1,4 +1,5 @@
 import type { MmdManager } from "../mmd-manager";
+import type { ModelCommentConfirmation } from "../ui/model-comment-notice-controller";
 import { createCameraVmdExportDocument, createModelVmdExportDocument } from "../export/vmd-export-adapter";
 import { serializeCameraBvmd, serializeModelBvmd } from "../export/bvmd-exporter";
 import { AutomationError } from "./diagnostics";
@@ -19,7 +20,7 @@ export type UiOperationHost = {
     exportWebm(target: { filePath: string; overwrite: boolean }, context: AutomationJobContext): Promise<Record<string, unknown>>;
     removeAsset(assetId: string, expectedPath: string): Promise<Record<string, unknown>>;
     loadProject(filePath: string): Promise<Record<string, unknown>>;
-    loadModel(filePath: string): Promise<unknown>;
+    loadModel(filePath: string): Promise<{ commentConfirmation: ModelCommentConfirmation } | null>;
     loadAccessory(filePath: string): Promise<boolean>;
     loadLut(filePath: string): Promise<boolean>;
     refresh(): void;
@@ -56,9 +57,14 @@ export async function runAutomationUiOperation(host: UiOperationHost, operation:
             const scope = host.scope();
             if (!operation.modelInstanceId || scope?.kind !== "model" || scope.modelInstanceId !== operation.modelInstanceId) throw new AutomationError("TIMELINE_TARGET_CHANGED");
         } else if (operation.modelInstanceId !== undefined) throw new AutomationError("INVALID_EDIT");
+        if (operation.assetKind === "model") {
+            const loaded = await host.loadModel(operation.filePath);
+            if (!loaded) throw new AutomationError("ASSET_LOAD_FAILED");
+            host.refresh();
+            return { filePath: operation.filePath, assetKind: operation.assetKind, modelContentShared: false, commentConfirmation: loaded.commentConfirmation };
+        }
         let loaded: unknown;
         switch (operation.assetKind) {
-            case "model": loaded = await host.loadModel(operation.filePath); break;
             case "accessory": loaded = await host.loadAccessory(operation.filePath); break;
             case "motion": case "pose": loaded = await m.loadVMD(operation.filePath); break;
             case "cameraMotion": loaded = await m.loadCameraVMD(operation.filePath); break;

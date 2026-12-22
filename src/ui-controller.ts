@@ -51,7 +51,7 @@ import {
     parseModelInfoAccessorySelectValue,
     type ModelInfoSelectState,
 } from "./ui/model-info-panel-controller";
-import { ModelCommentNoticeController } from "./ui/model-comment-notice-controller";
+import { ModelCommentNoticeController, type ModelCommentConfirmation } from "./ui/model-comment-notice-controller";
 import { ModelEdgeController } from "./ui/model-edge-controller";
 import { ModelExternalParentController } from "./ui/model-external-parent-controller";
 import { installEnterCommitNumberInput } from "./ui/panel-control-helpers";
@@ -4242,6 +4242,10 @@ export class UIController {
     }
 
     public async loadModelInteractively(filePath: string, permission?: AutomationPermission): Promise<ModelInfo | null> {
+        return (await this.loadModelWithCommentConfirmation(filePath, permission))?.model ?? null;
+    }
+
+    private async loadModelWithCommentConfirmation(filePath: string, permission?: AutomationPermission): Promise<{ model: ModelInfo; commentConfirmation: ModelCommentConfirmation } | null> {
         this.setStatus(t("viewport.modelComment.waiting"), false);
         const header = await window.electronAPI.readMmdModelHeader(filePath);
         if (!header) {
@@ -4252,8 +4256,8 @@ export class UIController {
         }
 
         if (permission) await assertAutomationPermission(permission);
-        const confirmed = await this.modelCommentNoticeController.confirm(header);
-        if (!confirmed) {
+        const commentConfirmation = await this.modelCommentNoticeController.confirm(header);
+        if (!commentConfirmation) {
             this.setStatus(t("viewport.modelComment.canceled"), false);
             this.viewportRuntimeStatusController.clear();
             this.showToast(t("viewport.modelComment.canceled"), "info");
@@ -4262,7 +4266,8 @@ export class UIController {
 
         if (permission) await assertAutomationPermission(permission);
         this.setStatus(`Loading ${this.getFileExtension(filePath).toUpperCase()}...`, true);
-        return await this.mmdManager.loadPMX(filePath);
+        const model = await this.mmdManager.loadPMX(filePath);
+        return model ? { model, commentConfirmation } : null;
     }
 
     public async loadAccessoryFromPath(filePath: string): Promise<boolean> {
@@ -9265,7 +9270,7 @@ export class UIController {
             exportPngSequence: (target, context) => runAutomationPngSequence(window.electronAPI, async () => this.exportUiController?.exportPNGSequence({ ...target, permission }), target.outputDirectoryPath, context),
             removeAsset: (assetId, expectedPath) => this.removeAutomationAsset(assetId, expectedPath),
             loadProject: async filePath => { const result = await this.loadProject(filePath, permission); if (!result) throw new AutomationError("ASSET_LOAD_FAILED"); return result; },
-            loadModel: filePath => this.loadModelInteractively(filePath, permission),
+            loadModel: filePath => this.loadModelWithCommentConfirmation(filePath, permission),
             loadAccessory: filePath => this.loadAccessoryFromPath(filePath),
             loadLut: async filePath => await this.lutPanelController?.importExternalLutFile(filePath, "dialog") ?? false,
             refresh: () => { this.applyLocalizedUiState(); this.refreshShaderPanel(); this.refreshModelSelector(); },
