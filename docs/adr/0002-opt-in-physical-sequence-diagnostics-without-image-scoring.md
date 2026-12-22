@@ -1,0 +1,3 @@
+# Keep viewport sequence diagnostics opt-in and purely physical
+
+External visual regression tooling needs `mmd_capture_viewport_sequence` to separate paused-but-advancing physics from stalled simulation, disabled physics, or unobservable backends without breaking existing MCP callers or embedding garment-specific pixel thresholds into the general player. We add an opt-in `includePhysicsDiagnostics` boolean (default `false`) to `mmd_capture_viewport_sequence` only, recording per-sample before/after physical readings (keeping `physicsBackend` and `physicsEvaluation` distinct from rendering `backend`) and a sequence-level physical advancement classification while reporting `convergence: "not_observed"` and leaving image-diff scoring to external scripts.
