@@ -597,6 +597,7 @@ import {
     type PreferredBulletPhysicsBackend,
     type PhysicsSimulationRateHz,
 } from "./physics/physics-runtime-controller";
+import { countActiveDynamicBodies, type PhysicsObservation } from "./physics/physics-step-observation";
 import {
     PhysicsModelController,
     type PhysicsJointDiagnosticEntry,
@@ -3431,6 +3432,7 @@ ${beforeFogAppendBlock}
             }
         }
         if (restoredCount > 0) {
+            this.physicsController.beginPhysicsEpoch();
             this.syncScenePhysicsSimulationState();
             logInfo("webm", "initial physics snapshot restored", {
                 capturedFrame: snapshot.capturedFrame,
@@ -7778,7 +7780,11 @@ ${beforeFogAppendBlock}
     }
 
     public setFullyDampedRigidBodyDampingCorrectionAmount(value: number): number {
+        const previous = this.getFullyDampedRigidBodyDampingCorrectionAmount();
         const next = PhysicsModelController.setFullyDampedRigidBodyDampingCorrectionAmount(value);
+        if (previous !== next && this.sceneModels.some(({ model }) => model.rigidBodyStates.length > 0)) {
+            this.physicsController.beginPhysicsEpoch();
+        }
         for (const sceneModel of this.sceneModels) {
             this.physicsModelController.capFullyDampedRigidBodies(sceneModel.model);
         }
@@ -8463,6 +8469,7 @@ ${beforeFogAppendBlock}
             getMprUnavailableReason: () => this.getMprUnavailableReason(),
             loadMprWasmInstance: () => loadBundledMprWasmInstance(),
             loadSprWasmInstance: () => loadBundledSprWasmInstance(),
+            countActiveDynamicBodies: firstOnly => countActiveDynamicBodies(this.sceneModels, firstOnly),
             onStateChanged: (enabled, available) => this.onPhysicsStateChanged?.(enabled, available),
             onError: (message) => this.onError?.(message),
         });
@@ -9514,6 +9521,14 @@ ${beforeFogAppendBlock}
 
     private applyPhysicsStateToModel(model: RuntimeModel, reason = "direct", resetPose = false): void {
         const sceneModel = this.sceneModels.find((entry) => entry.model === model);
+        if (model.rigidBodyStates.length > 0) {
+            if (this.mmdRuntime instanceof MmdWasmRuntime) {
+                // Integrated WASM queues and applies initialization internally.
+                if (this.getPhysicsEnabled()) this.physicsController.beginPhysicsEpoch();
+            } else {
+                this.physicsController.observeModelPhysics(model);
+            }
+        }
         this.physicsModelController.applyPhysicsStateToModel(model, {
             resetPose,
             joints: sceneModel?.joints,
@@ -12713,6 +12728,10 @@ ${beforeFogAppendBlock}
 
     getPhysicsEvaluationTypeLabel(): PhysicsEvaluationTypeLabel {
         return this.physicsController.getEvaluationTypeLabel();
+    }
+
+    public getPhysicsObservation(): PhysicsObservation {
+        return this.physicsController.getPhysicsObservation();
     }
 
     private addRuntimeDiagnostic(message: string): void {

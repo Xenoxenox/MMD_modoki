@@ -11,6 +11,7 @@ import { MmdRuntime } from "babylon-mmd/esm/Runtime/mmdRuntime";
 import { MmdWasmRuntime } from "babylon-mmd/esm/Runtime/Optimized/mmdWasmRuntime";
 import type { IMmdWasmInstance } from "babylon-mmd/esm/Runtime/Optimized/mmdWasmInstance";
 import { logError, logInfo, logWarn, toLogErrorData } from "../app-logger";
+import { PhysicsStepObservation, type PhysicsObservation } from "./physics-step-observation";
 
 export type PhysicsSimulationRateHz = 60;
 export type PhysicsBackend = "none" | "bullet-mpr" | "bullet-spr" | "wasm-mpr";
@@ -49,6 +50,7 @@ export type PhysicsRuntimeControllerOptions = {
     getMprUnavailableReason: () => string | null;
     loadMprWasmInstance: () => Promise<IMmdWasmInstance>;
     loadSprWasmInstance: () => Promise<IMmdWasmInstance>;
+    countActiveDynamicBodies: (firstOnly?: boolean) => number;
     onStateChanged?: (enabled: boolean, available: boolean) => void;
     onError?: (message: string) => void;
 };
@@ -73,6 +75,9 @@ export class PhysicsRuntimeController {
     private readonly getMprUnavailableReason: () => string | null;
     private readonly loadMprWasmInstance: () => Promise<IMmdWasmInstance>;
     private readonly loadSprWasmInstance: () => Promise<IMmdWasmInstance>;
+    private readonly countActiveDynamicBodies: (firstOnly?: boolean) => number;
+    private readonly observation = new PhysicsStepObservation();
+    private readonly observedModels = new WeakSet<object>();
     private readonly onStateChanged?: (enabled: boolean, available: boolean) => void;
     private readonly onError?: (message: string) => void;
     private readonly wrappedWasmPhysicsClocks = new WeakSet<object>();
@@ -112,6 +117,7 @@ export class PhysicsRuntimeController {
         this.getMprUnavailableReason = options.getMprUnavailableReason;
         this.loadMprWasmInstance = options.loadMprWasmInstance;
         this.loadSprWasmInstance = options.loadSprWasmInstance;
+        this.countActiveDynamicBodies = options.countActiveDynamicBodies;
         this.onStateChanged = options.onStateChanged;
         this.onError = options.onError;
     }
@@ -144,6 +150,7 @@ export class PhysicsRuntimeController {
                 evaluationType: this.getEvaluationTypeLabel(),
             });
         } catch (err: unknown) {
+            if (this.available) this.beginPhysicsEpoch();
             const message = err instanceof Error ? err.message : String(err);
             console.warn("Bullet physics initialization failed:", message);
             logError("physics", "Bullet physics initialization failed; physics disabled", toLogErrorData(err));
@@ -164,6 +171,7 @@ export class PhysicsRuntimeController {
 
     public useWasmRuntime(runtime: MmdWasmRuntime): void {
         this.disposeClassicResources();
+        this.beginPhysicsEpoch();
         this.runtime = runtime;
         this.backend = "wasm-mpr";
         this.available = true;
@@ -176,6 +184,7 @@ export class PhysicsRuntimeController {
 
     public dispose(): void {
         this.disposeClassicResources();
+        this.beginPhysicsEpoch();
         this.available = false;
         this.enabled = false;
         this.backend = "none";
@@ -215,6 +224,7 @@ export class PhysicsRuntimeController {
             return false;
         }
 
+        if (this.enabled !== enabled) this.beginPhysicsEpoch();
         this.enabled = enabled;
         this.syncBulletEvaluationTypeForPlayback(playbackActive);
         this.syncScenePhysicsSimulationState(simulationActive);
@@ -315,6 +325,26 @@ export class PhysicsRuntimeController {
         return this.bulletEvaluationType === PhysicsRuntimeEvaluationType.Buffered ? "Buffered" : "Immediate";
     }
 
+    public getPhysicsObservation(): PhysicsObservation {
+        const enabled = this.getEnabled();
+        return this.observation.snapshot(enabled, this.getBackendLabel(), this.getEvaluationTypeLabel(),
+            enabled ? this.countActiveDynamicBodies() : 0);
+    }
+
+    public beginPhysicsEpoch(): void {
+        this.observation.beginEpoch();
+    }
+
+    public observeModelPhysics(model: { initializePhysics(): void }): void {
+        if (this.observedModels.has(model)) return;
+        this.observedModels.add(model);
+        const initializePhysics = model.initializePhysics.bind(model);
+        model.initializePhysics = () => {
+            this.beginPhysicsEpoch();
+            initializePhysics();
+        };
+    }
+
     public logPerformanceSample(nowMs: number, context: PhysicsPerformanceSampleContext): void {
         if (nowMs < this.nextPerformanceLogMs) {
             return;
@@ -387,6 +417,7 @@ export class PhysicsRuntimeController {
         // A scene cannot safely retain two registered MultiPhysicsRuntime instances.
         // Dispose the previous runtime before registering its replacement.
         this.disposeClassicResources();
+        this.beginPhysicsEpoch();
         const runtime = new MultiPhysicsRuntime(wasmInstance);
         this.installBulletStepTiming(runtime);
         runtime.register(this.scene);
@@ -512,12 +543,20 @@ export class PhysicsRuntimeController {
     }
 
     private installBulletStepTiming(runtime: MultiPhysicsRuntime): void {
+        const hasWorkerStep = typeof runtime.wasmInstance.multiPhysicsRuntimeBufferedStepSimulation === "function";
+        let active = false;
+        let asynchronous = false;
+        runtime.onSyncObservable.add(() => this.observation.synchronize(active, asynchronous));
         const originalAfterAnimations = runtime.afterAnimations.bind(runtime);
         runtime.afterAnimations = (deltaTime: number): void => {
             const delta = this.normalizePhysicsDeltaMs(deltaTime);
             const startMs = performance.now();
+            active = this.getEnabled() && this.countActiveDynamicBodies(true) > 0;
+            asynchronous = hasWorkerStep && runtime.evaluationType === PhysicsRuntimeEvaluationType.Buffered;
             try {
                 originalAfterAnimations(delta.usedMs);
+                // Worker dispatch follows onSync. Immediate onSync also follows any buffered drain.
+                if (asynchronous) this.observation.dispatch(active);
             } finally {
                 this.recordStepDuration(performance.now() - startMs);
             }
