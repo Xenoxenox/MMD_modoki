@@ -24,6 +24,7 @@ import { searchKeyframes } from "./keyframe-search";
 import { automationUserAction } from "./user-action";
 import { readMenuItems } from "./menu-catalog";
 import { t } from "../i18n";
+import { projectMorphInspectionItem } from "./morph-inspection";
 
 export function connectAutomationEditor(manager: MmdManager, ui: UIController): void {
     let state: AutomationState | null = null;
@@ -255,12 +256,16 @@ export function connectAutomationEditor(manager: MmdManager, ui: UIController): 
                 const scope = ui.getAutomationTimelineScope();
                 const selected = scope?.kind === "model" && scope.modelInstanceId === model.instanceId;
                 const names = manager.getModelMorphNames(model.index);
+                const categories = manager.getModelMorphCategories(model.index);
                 return { data: { items: names.slice(input.offset, input.offset + input.limit).map((name, index) => {
+                    const morphIndex = input.offset + index;
+                    const category = categories[morphIndex] ?? 4;
                     const nameUnique = names.filter(item => item === name).length === 1;
                     const weight = manager.getAutomationModelMorphWeight(model.instanceId, name);
-                    return { index: input.offset + index, name, weight, nameUnique,
+                    const item = { index: morphIndex, name, weight, nameUnique,
                         editable: selected && nameUnique && weight !== null,
                         editBlockedReason: !nameUnique ? "name_not_unique" : !selected ? "model_not_selected" : weight === null ? "runtime_unavailable" : null };
+                    return projectMorphInspectionItem(item, category);
                 }), modelInstanceId: model.instanceId, totalCount: names.length, modelContentShared: false, scope, editRevision: revision, nextOffset: input.offset + input.limit < names.length ? input.offset + input.limit : null } };
             }
             if (input.kind === "materials") {
