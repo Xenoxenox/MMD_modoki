@@ -35,6 +35,10 @@ test("parent GroupMorph applies nested material and vertex morphs and resets the
         const slider = page.locator("#morph-controls .morph-slider-row")
             .filter({ has: page.getByRole("button", { name: "Parent keyframe", exact: true }) })
             .locator('input[type="range"]');
+        await expect(page.locator('#morph-controls [data-morph-name="Nested vertex"]')).toHaveCount(0);
+        for (const name of ["Nested UV", "Nested bone", "Public lip", "材質テスト", "Parent", "Child"]) {
+            await expect(page.locator(`#morph-controls [data-morph-name="${name}"]`)).toHaveCount(1);
+        }
         const geometry = () => page.evaluate(() => window.mmdModokiE2e.getMorphGeometryForE2e());
         const materialAlpha = () => page.evaluate(() => window.mmdModokiE2e.getMaterialModeRuntimeState().models[0].materials[0].alpha);
         const child = page.locator("#morph-controls .morph-slider-row")

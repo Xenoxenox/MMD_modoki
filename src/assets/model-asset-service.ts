@@ -30,6 +30,7 @@ import {
 import { AdaptivePbrMaterialBuilder } from "./adaptive-pbr-material-builder";
 import { collectModelBoneInfo } from "./model-bone-metadata";
 import { ownImportedModelResources } from "./model-resource-lifetime";
+import { isMorphPanelVisible } from "../shared/morph-panel-visibility";
 import { expandGroupMorphs } from "./group-morph-expansion";
 import {
     createUniqueModelInstanceId,
@@ -1543,6 +1544,7 @@ export async function loadPMX(
         const eyebrowMorphs: { index: number; name: string }[] = [];
         const otherMorphs: { index: number; name: string }[] = [];
         for (const morphEntry of morphEntries) {
+            if (!isMorphPanelVisible(morphEntry.category)) continue;
             const morphItem = {
                 index: morphEntry.index,
                 name: morphEntry.name,

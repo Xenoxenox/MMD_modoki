@@ -475,7 +475,7 @@ export function writePmx(model) {
     }
     for (const morph of vertexMorphs) {
         writer.text(morph.name); writer.text(morph.name);
-        writer.uint8(4); writer.uint8(1); // other panel, vertex morph
+        writer.uint8(morph.category ?? 4); writer.uint8(1); // vertex morph category
         writer.int32(morph.offsets.length);
         for (const { index, offset } of morph.offsets) {
             if (vertexIndexSize === 1) writer.uint8(index);
@@ -485,7 +485,7 @@ export function writePmx(model) {
     }
     for (const morph of uvMorphs) {
         writer.text(morph.name); writer.text(morph.name);
-        writer.uint8(4); writer.uint8(3); // other panel, base UV morph
+        writer.uint8(morph.category ?? 4); writer.uint8(3); // base UV morph category
         writer.int32(morph.offsets.length);
         for (const { index, offset } of morph.offsets) {
             if (vertexIndexSize === 1) writer.uint8(index);
@@ -495,7 +495,7 @@ export function writePmx(model) {
     }
     for (const morph of boneMorphs) {
         writer.text(morph.name); writer.text(morph.name);
-        writer.uint8(4); writer.uint8(2); // other panel, bone morph
+        writer.uint8(morph.category ?? 4); writer.uint8(2); // bone morph category
         writer.int32(morph.offsets.length);
         for (const { index, position, rotation } of morph.offsets) {
             writer.int8(index);
@@ -505,7 +505,7 @@ export function writePmx(model) {
     }
     for (const morph of groupMorphs) {
         writer.text(morph.name); writer.text(morph.name);
-        writer.uint8(4); writer.uint8(0); // other panel, group morph
+        writer.uint8(morph.category ?? 4); writer.uint8(0); // group morph category
         writer.int32(morph.elements.length);
         for (const { index, ratio } of morph.elements) {
             writer.int8(index); writer.float32(ratio);
