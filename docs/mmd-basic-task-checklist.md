@@ -59,7 +59,7 @@ v0.2.4後の新機能候補、以前の構想・保留項目の入口は [次バ
 
 - [x] PMX/PMD 読み込み
 - [x] 入れ子GroupMorphの重みを親から葉へ乗算して適用し、循環参照辺を切断する。反復パスと親子同時weightを保持し、材質・頂点・骨・UVの効果と個別resetを配布可能fixtureで確認。GUI / MCP、timeline playback、Undo/Redo、project round-tripもElectron E2Eで確認（Issue #8–#10、[仕様と制約](./nested-group-morph-runtime-compatibility.md)）。
-- [x] PMX system category 0 morphsを通常morph panelから除外し、runtime index・GroupMorph適用を維持。category 1–4はDisplay Frame未登録でも既定表示（Issue #11、[境界と根拠](./morph-panel-visibility.md)）。
+- [x] PMX system category 0 morphsを通常morph panelから除外し、runtime index・GroupMorph適用を維持。category 1–4はDisplay Frame未登録でも既定表示。MCP inspectionにcategory/panelVisibleを追加し、hidden morphの編集・timeline/project round-tripも確認（Issue #11/#12、[境界と根拠](./morph-panel-visibility.md)）。
 - [x] BPMX 3.0.x 読み込み（モデルコメント確認、ファイル選択、drag/drop、project path復元）
 - [x] BVMD 3.0.x 読み込み（モデル／カメラ、ファイル選択、drag/drop、project path復元）
 - [ ] v0.2.1以降でmodelを替えても暗転・終了する読込回帰をP0として切り分け、v0.2.0 / v0.2.1の配布可能fixture A/Bから修正とGUI確認を行う（[V022-061](./v0.2-feedback.md#v022-061-v021以降でどのmmdモデルを読み込んでも暗転して終了する)）

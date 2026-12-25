@@ -1459,6 +1459,7 @@ export async function loadPMX(
         });
 
         const morphNames: string[] = [];
+        const morphCategories: number[] = [];
         const morphEntries: { index: number; name: string; category: number }[] = [];
         const metadataMorphs = Array.isArray(mmdMetadata.morphs) ? mmdMetadata.morphs : [];
         const seenMorphNames = new Set<string>();
@@ -1473,6 +1474,7 @@ export async function loadPMX(
             if (!seenMorphNames.has(morph.name)) {
                 seenMorphNames.add(morph.name);
                 morphNames.push(morph.name);
+                morphCategories.push(morphEntries[morphEntries.length - 1].category);
             }
         }
 
@@ -1597,6 +1599,7 @@ export async function loadPMX(
             boneControlInfos,
             morphCount: morphEntries.length,
             morphNames,
+            morphCategories,
             morphDisplayFrames,
         };
 

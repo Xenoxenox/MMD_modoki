@@ -24,7 +24,18 @@ test("parent GroupMorph applies nested material and vertex morphs and resets the
         };
         const modelInstanceId = (await context()).models[0].instanceId;
         await edit("mmd_select_timeline", { scope: { kind: "model", modelInstanceId } });
-        const inspectMorph = async name => (await rpc("mmd_inspect", { target: (await context()).target, modelInstanceId, kind: "morphs" })).structuredContent.items.find(item => item.name === name);
+        const inspectItems = async () => (await rpc("mmd_inspect", { target: (await context()).target, modelInstanceId, kind: "morphs" })).structuredContent.items;
+        const inspectMorph = async name => (await inspectItems()).find(item => item.name === name);
+        const inspected = await inspectItems();
+        expect(inspected.find(item => item.name === "Nested vertex")).toMatchObject({ category: 0, panelVisible: false, weight: 0, nameUnique: true, editable: true });
+        for (const [name, category] of [["Nested UV", 1], ["Nested bone", 2], ["Public lip", 3], ["材質テスト", 4]]) {
+            expect(inspected.find(item => item.name === name)).toMatchObject({ category, panelVisible: true });
+        }
+        const hiddenEdit = await edit("mmd_set_morphs", { modelInstanceId, morphs: [{ morphName: "Nested vertex", weight: 0.3 }], mode: "preview", dryRun: false });
+        await expect.poll(async () => (await inspectMorph("Nested vertex")).weight).toBeCloseTo(0.3, 4);
+        await expect.poll(async () => (await page.evaluate(() => window.mmdModokiE2e.getMorphGeometryForE2e())).flatMap(mesh => mesh.targets).find(target => target.name === "Nested vertex")?.weight).toBeCloseTo(0.3, 4);
+        await edit("mmd_undo", { editId: hiddenEdit.editId });
+        await expect.poll(async () => (await inspectMorph("Nested vertex")).weight).toBe(0);
         const mcpEdit = await edit("mmd_set_morphs", { modelInstanceId, morphs: [{ morphName: "Parent", weight: 0.8 }], mode: "preview", dryRun: false });
         await expect.poll(async () => (await inspectMorph("Parent")).weight).toBeCloseTo(0.8, 4);
         await edit("mmd_undo", { editId: mcpEdit.editId });
@@ -69,21 +80,24 @@ test("parent GroupMorph applies nested material and vertex morphs and resets the
         await expect.poll(async () => page.evaluate(() => window.mmdModokiE2e.getMaterialModeRuntimeState().models[0].worldMatrices))
             .toEqual(initialBones);
         await edit("mmd_set_playback", { action: "seek", frame: 0 });
-        await edit("mmd_set_morphs", { modelInstanceId, morphs: [{ morphName: "Parent", weight: 0.8 }], mode: "preview", dryRun: false });
-        await edit("mmd_register_keyframes", { scope: { kind: "model", modelInstanceId }, tracks: [{ category: "morph", name: "Parent" }], collision: "replace" });
+        const morphTracks = [{ category: "morph", name: "Parent" }, { category: "morph", name: "Nested vertex" }];
+        await edit("mmd_set_morphs", { modelInstanceId, morphs: [{ morphName: "Parent", weight: 0.8 }, { morphName: "Nested vertex", weight: 0.3 }], mode: "preview", dryRun: false });
+        await edit("mmd_register_keyframes", { scope: { kind: "model", modelInstanceId }, tracks: morphTracks, collision: "replace" });
         await edit("mmd_set_playback", { action: "seek", frame: 30 });
-        await edit("mmd_set_morphs", { modelInstanceId, morphs: [{ morphName: "Parent", weight: 0 }], mode: "preview", dryRun: false });
-        await edit("mmd_register_keyframes", { scope: { kind: "model", modelInstanceId }, tracks: [{ category: "morph", name: "Parent" }], collision: "replace" });
+        await edit("mmd_set_morphs", { modelInstanceId, morphs: [{ morphName: "Parent", weight: 0 }, { morphName: "Nested vertex", weight: 0 }], mode: "preview", dryRun: false });
+        await edit("mmd_register_keyframes", { scope: { kind: "model", modelInstanceId }, tracks: morphTracks, collision: "replace" });
         await edit("mmd_set_playback", { action: "seek", frame: 15 });
         await expect.poll(async () => (await inspectMorph("Parent")).weight).toBeCloseTo(0.4, 2);
-        await expect.poll(async () => (await targets()).find(target => target.name === "Nested vertex")?.weight).toBeCloseTo(0.2, 4);
+        await expect.poll(async () => (await inspectMorph("Nested vertex")).weight).toBeCloseTo(0.15, 2);
+        await expect.poll(async () => (await targets()).find(target => target.name === "Nested vertex")?.weight).toBeCloseTo(0.35, 4);
         const savedProject = await page.evaluate(() => window.mmdModokiE2e.exportProjectState());
         await edit("mmd_set_playback", { action: "seek", frame: 30 });
         await expect.poll(async () => (await targets()).find(target => target.name === "Nested vertex")?.weight).toBe(0);
         await page.evaluate(project => window.mmdModokiE2e.importProjectState(project), savedProject);
         await edit("mmd_set_playback", { action: "seek", frame: 15 });
         await expect.poll(async () => (await inspectMorph("Parent")).weight).toBeCloseTo(0.4, 2);
-        await expect.poll(async () => (await targets()).find(target => target.name === "Nested vertex")?.weight).toBeCloseTo(0.2, 4);
+        await expect.poll(async () => (await inspectMorph("Nested vertex")).weight).toBeCloseTo(0.15, 2);
+        await expect.poll(async () => (await targets()).find(target => target.name === "Nested vertex")?.weight).toBeCloseTo(0.35, 4);
     } finally {
         await launched.close();
     }

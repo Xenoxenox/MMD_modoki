@@ -441,6 +441,7 @@ export interface ModelInfo {
     boneControlInfos?: BoneControlInfo[];
     morphCount: number;
     morphNames: string[];
+    morphCategories?: number[];
     morphDisplayFrames: MorphDisplayFrameInfo[];
 }
 
