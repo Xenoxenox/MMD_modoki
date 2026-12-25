@@ -452,8 +452,9 @@ export function writePmx(model) {
 
     const vertexMorphs = model.vertexMorphs ?? [];
     const uvMorphs = model.uvMorphs ?? [];
+    const boneMorphs = model.boneMorphs ?? [];
     const groupMorphs = model.groupMorphs ?? [];
-    writer.int32((model.expressionMorphs ? 2 : model.materialSwitchMorph ? 1 : 0) + vertexMorphs.length + uvMorphs.length + groupMorphs.length);
+    writer.int32((model.expressionMorphs ? 2 : model.materialSwitchMorph ? 1 : 0) + vertexMorphs.length + uvMorphs.length + boneMorphs.length + groupMorphs.length);
     if (model.materialSwitchMorph) {
         writer.text("材質テスト"); writer.text("Material Test");
         writer.uint8(4); writer.uint8(8); writer.int32(1);
@@ -490,6 +491,16 @@ export function writePmx(model) {
             if (vertexIndexSize === 1) writer.uint8(index);
             else writer.uint16(index);
             writer.vector(offset);
+        }
+    }
+    for (const morph of boneMorphs) {
+        writer.text(morph.name); writer.text(morph.name);
+        writer.uint8(4); writer.uint8(2); // other panel, bone morph
+        writer.int32(morph.offsets.length);
+        for (const { index, position, rotation } of morph.offsets) {
+            writer.int8(index);
+            writer.vector(position);
+            writer.vector(rotation);
         }
     }
     for (const morph of groupMorphs) {

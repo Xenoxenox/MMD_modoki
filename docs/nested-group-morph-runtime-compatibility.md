@@ -14,6 +14,6 @@ Expansion uses an iterative depth-first traversal so cyclic input cannot recurse
 
 ## Verification boundary
 
-A redistributable generated PMX fixture covers two GroupMorph levels, a material effect, a vertex effect, and a self-cycle. Unit tests cover ratio multiplication, repeated paths, self/mutual cycle termination, and preservation of reachable leaves. Electron E2E exercises the visible parent control and verifies both descendant effects and reset. The fixture does not establish MMD-native handling of malformed cycles; the deterministic edge-cut rule is an MMD_modoki safety policy.
+A redistributable generated PMX fixture covers two GroupMorph levels, repeated paths, direct-plus-ancestor weights, and material, vertex, bone, and UV leaves. Unit tests cover ratio multiplication and self/mutual cycle termination. Electron E2E exercises parent and child controls together, verifies each descendant effect, then resets child and parent independently. The fixture does not establish MMD-native handling of malformed cycles; the deterministic edge-cut rule is an MMD_modoki safety policy.
 
 Sources: PMX 2.1 format description (GroupMorph indices and ratios; work-in-progress), https://gist.github.com/felixjones/f8a06bd48f9da9a4539f; installed `babylon-mmd` 1.2.0 runtime implementation (GroupMorph child traversal and leaf apply/reset behavior).

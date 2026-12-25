@@ -17,15 +17,33 @@ test("parent GroupMorph applies nested material and vertex morphs and resets the
             .locator('input[type="range"]');
         const geometry = () => page.evaluate(() => window.mmdModokiE2e.getMorphGeometryForE2e());
         const materialAlpha = () => page.evaluate(() => window.mmdModokiE2e.getMaterialModeRuntimeState().models[0].materials[0].alpha);
+        const child = page.locator("#morph-controls .morph-slider-row")
+            .filter({ has: page.getByRole("button", { name: "Child keyframe", exact: true }) })
+            .locator('input[type="range"]');
+        const targets = () => geometry().then(meshes => meshes.flatMap(mesh => mesh.targets));
         const initialAlpha = await materialAlpha();
+        const initialBones = (await page.evaluate(() => window.mmdModokiE2e.getMaterialModeRuntimeState().models[0].worldMatrices));
         await slider.fill("0.8");
         await slider.dispatchEvent("input");
-        await expect.poll(async () => (await geometry()).flatMap(mesh => mesh.targets).find(target => target.name === "Nested vertex")?.weight).toBeCloseTo(0.2, 4);
+        await expect.poll(async () => (await targets()).find(target => target.name === "Nested vertex")?.weight).toBeCloseTo(0.4, 4);
+        await expect.poll(async () => (await targets()).find(target => target.name === "Nested UV")?.weight).toBeCloseTo(0.2, 4);
         await expect.poll(materialAlpha).not.toBe(initialAlpha);
+        await expect.poll(async () => page.evaluate(() => window.mmdModokiE2e.getMaterialModeRuntimeState().models[0].worldMatrices))
+            .not.toEqual(initialBones);
+        await child.fill("0.4");
+        await child.dispatchEvent("input");
+        await expect.poll(async () => (await targets()).find(target => target.name === "Nested vertex")?.weight).toBeCloseTo(0.6, 4);
+        await expect.poll(async () => (await targets()).find(target => target.name === "Nested UV")?.weight).toBeCloseTo(0.4, 4);
+        await child.fill("0");
+        await child.dispatchEvent("input");
+        await expect.poll(async () => (await targets()).find(target => target.name === "Nested vertex")?.weight).toBeCloseTo(0.4, 4);
         await slider.fill("0");
         await slider.dispatchEvent("input");
-        await expect.poll(async () => (await geometry()).flatMap(mesh => mesh.targets).find(target => target.name === "Nested vertex")?.weight).toBe(0);
+        await expect.poll(async () => (await targets()).find(target => target.name === "Nested vertex")?.weight).toBe(0);
+        await expect.poll(async () => (await targets()).find(target => target.name === "Nested UV")?.weight).toBe(0);
         await expect.poll(materialAlpha).toBe(initialAlpha);
+        await expect.poll(async () => page.evaluate(() => window.mmdModokiE2e.getMaterialModeRuntimeState().models[0].worldMatrices))
+            .toEqual(initialBones);
     } finally {
         await launched.close();
     }
