@@ -58,6 +58,7 @@ v0.2.4後の新機能候補、以前の構想・保留項目の入口は [次バ
 ## 1. モデル・モーション・再生
 
 - [x] PMX/PMD 読み込み
+- [x] 入れ子GroupMorphの重みを親から葉へ乗算して適用し、循環参照辺を切断する。反復パスを保ち、親0への復帰を含む配布可能fixtureで単体・Electron GUI E2Eを確認（Issue #8、[仕様と制約](./nested-group-morph-runtime-compatibility.md)）。
 - [x] BPMX 3.0.x 読み込み（モデルコメント確認、ファイル選択、drag/drop、project path復元）
 - [x] BVMD 3.0.x 読み込み（モデル／カメラ、ファイル選択、drag/drop、project path復元）
 - [ ] v0.2.1以降でmodelを替えても暗転・終了する読込回帰をP0として切り分け、v0.2.0 / v0.2.1の配布可能fixture A/Bから修正とGUI確認を行う（[V022-061](./v0.2-feedback.md#v022-061-v021以降でどのmmdモデルを読み込んでも暗転して終了する)）

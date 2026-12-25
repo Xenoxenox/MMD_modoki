@@ -30,6 +30,7 @@ import {
 import { AdaptivePbrMaterialBuilder } from "./adaptive-pbr-material-builder";
 import { collectModelBoneInfo } from "./model-bone-metadata";
 import { ownImportedModelResources } from "./model-resource-lifetime";
+import { expandGroupMorphs } from "./group-morph-expansion";
 import {
     createUniqueModelInstanceId,
     normalizeModelInstanceId,
@@ -1425,12 +1426,23 @@ export async function loadPMX(
         const sceneMaterials = collectSceneModelMaterials(host, result.meshes as Mesh[], materialPipeline);
 
         reportModelLoadStage(host, "physics", fileName);
-        const mmdModel = createMmdModelWithPhysicsDiagnostics(host, mmdMesh, {
-            materialProxyConstructor: SwitchableMaterialProxy,
-            buildPhysics: host.isPhysicsAvailable()
-                ? { disableOffsetForConstraintFrame: true }
-                : false,
-        });
+        const originalMetadata = mmdMesh.metadata;
+        const expandedMorphs = expandGroupMorphs(mmdMetadata.morphs ?? []);
+        mmdMesh.metadata = { ...originalMetadata, morphs: expandedMorphs.morphs };
+        let mmdModel: ModelAssetRuntimeModel;
+        try {
+            mmdModel = createMmdModelWithPhysicsDiagnostics(host, mmdMesh, {
+                materialProxyConstructor: SwitchableMaterialProxy,
+                buildPhysics: host.isPhysicsAvailable()
+                    ? { disableOffsetForConstraintFrame: true }
+                    : false,
+            });
+        } finally {
+            mmdMesh.metadata = originalMetadata;
+        }
+        if (expandedMorphs.cycleDetected) {
+            logWarn("asset", "Cyclic GroupMorph reference was skipped during expansion", { fileName });
+        }
         pendingRuntime = mmdModel;
         logModelMaterialVisibilitySummary(fileName, result.meshes as Mesh[], "after-runtime-model-created");
         logSuspiciousMaterialAlphaDiagnostics(fileName, result.meshes as Mesh[], "after-runtime-model-created");
