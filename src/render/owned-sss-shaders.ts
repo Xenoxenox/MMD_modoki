@@ -4,9 +4,11 @@ const SKIN_LIGHT_GAIN = "1.2";
 export const OWNED_SSS_LIGHTING = `// @apply-without-toon
 #ifdef TOON_TEXTURE
 {
-    // The UI stores the shadow/Toon mix in the MMD color uniforms.
     // Keep the continuous diffuse lobe; only its unlit color comes from Toon.
     var shadowTint = textureLoad(toonSampler, vec2i(0, 0), 0).rgb;
+    #ifdef TOON_TEXTURE_COLOR
+    shadowTint = mmdApplyToonMorph(shadowTint);
+    #endif
     #ifdef OWNED_SSS
     if (uniforms.ownedSssProfile.z > 0.5) { shadowTint = ${SKIN_TINT}; }
     #endif
@@ -121,7 +123,10 @@ fn ownedSssTransmission(p: vec3f, n: vec3f) -> vec3f {
     let back = max(dot(n, uniforms.ownedSssLight.xyz), 0.0);
     var transmissionTint = vec3f(1.0);
     #ifdef TOON_TEXTURE
-    let toon = max(textureLoad(toonSampler, vec2i(0, 0), 0).rgb, vec3f(0.0));
+    var toon = max(textureLoad(toonSampler, vec2i(0, 0), 0).rgb, vec3f(0.0));
+    #ifdef TOON_TEXTURE_COLOR
+    toon = mmdApplyToonMorph(toon);
+    #endif
     let peak = max(toon.r, max(toon.g, toon.b));
     // Gray (including black) has no chromatic absorption. Colored Toon supplies
     // the wax hue, while thickness and the real light still determine its energy.

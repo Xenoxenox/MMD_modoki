@@ -175,6 +175,7 @@ type MaterialShaderHost = Record<string, unknown> & {
     setModelMaterialVisibility?: (modelIndex: number, materialKey: string | null, visible: boolean) => boolean;
     onMaterialShaderStateChanged?: () => void;
     onSkinSssPrePassStateChanged?: () => void;
+    applySceneToonShading?: (materials: Iterable<object>) => void;
 };
 
 type SkinSssConfiguration = {
@@ -2119,6 +2120,7 @@ function applyWgslShaderPresetToMaterial(host: MaterialShaderHost, material: Mat
     }
 
     host.materialShaderPresetByMaterial.set(material as object, presetId);
+    host.applySceneToonShading?.([material]);
     markMaterialShaderDirty(material);
 }
 
