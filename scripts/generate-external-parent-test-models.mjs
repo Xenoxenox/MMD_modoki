@@ -454,7 +454,18 @@ export function writePmx(model) {
     const uvMorphs = model.uvMorphs ?? [];
     const boneMorphs = model.boneMorphs ?? [];
     const groupMorphs = model.groupMorphs ?? [];
-    writer.int32((model.expressionMorphs ? 2 : model.materialSwitchMorph ? 1 : 0) + vertexMorphs.length + uvMorphs.length + boneMorphs.length + groupMorphs.length);
+    const materialMorphs = model.materialMorphs ?? [];
+    writer.int32((model.expressionMorphs ? 2 : model.materialSwitchMorph ? 1 : 0) + materialMorphs.length + vertexMorphs.length + uvMorphs.length + boneMorphs.length + groupMorphs.length);
+    for (const morph of materialMorphs) {
+        writer.text(morph.name); writer.text(morph.name);
+        writer.uint8(4); writer.uint8(8); // Other panel, material morph
+        writer.int32(1);
+        writer.int8(morph.materialIndex); writer.uint8(0); // multiply
+        writer.vector(morph.diffuse);
+        writer.vector([1, 1, 1]); writer.float32(1);
+        writer.vector([1, 1, 1]); writer.vector([1, 1, 1, 1]); writer.float32(1);
+        writer.vector([1, 1, 1, 1]); writer.vector([1, 1, 1, 1]); writer.vector(morph.toon);
+    }
     if (model.materialSwitchMorph) {
         writer.text("材質テスト"); writer.text("Material Test");
         writer.uint8(4); writer.uint8(8); writer.int32(1);
