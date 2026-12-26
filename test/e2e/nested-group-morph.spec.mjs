@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { resolve } from "node:path";
 import { randomUUID } from "node:crypto";
+import { writeFile } from "node:fs/promises";
 import { launchMmdModoki } from "./electron-app.mjs";
 import { enableMcpEditing } from "./mcp-client.mjs";
 
@@ -58,20 +59,20 @@ test("parent GroupMorph applies nested material and vertex morphs and resets the
         const targets = () => geometry().then(meshes => meshes.flatMap(mesh => mesh.targets));
         const initialAlpha = await materialAlpha();
         const initialBones = (await page.evaluate(() => window.mmdModokiE2e.getMaterialModeRuntimeState().models[0].worldMatrices));
-        await slider.fill("0.8");
+        await slider.fill("1");
         await slider.dispatchEvent("input");
-        await expect.poll(async () => (await targets()).find(target => target.name === "Nested vertex")?.weight).toBeCloseTo(0.4, 4);
-        await expect.poll(async () => (await targets()).find(target => target.name === "Nested UV")?.weight).toBeCloseTo(0.2, 4);
+        await expect.poll(async () => (await targets()).find(target => target.name === "Nested vertex")?.weight).toBeCloseTo(0.5, 4);
+        await expect.poll(async () => (await targets()).find(target => target.name === "Nested UV")?.weight).toBeCloseTo(0.25, 4);
         await expect.poll(materialAlpha).not.toBe(initialAlpha);
         await expect.poll(async () => page.evaluate(() => window.mmdModokiE2e.getMaterialModeRuntimeState().models[0].worldMatrices))
             .not.toEqual(initialBones);
         await child.fill("0.4");
         await child.dispatchEvent("input");
-        await expect.poll(async () => (await targets()).find(target => target.name === "Nested vertex")?.weight).toBeCloseTo(0.6, 4);
-        await expect.poll(async () => (await targets()).find(target => target.name === "Nested UV")?.weight).toBeCloseTo(0.4, 4);
+        await expect.poll(async () => (await targets()).find(target => target.name === "Nested vertex")?.weight).toBeCloseTo(0.7, 4);
+        await expect.poll(async () => (await targets()).find(target => target.name === "Nested UV")?.weight).toBeCloseTo(0.45, 4);
         await child.fill("0");
         await child.dispatchEvent("input");
-        await expect.poll(async () => (await targets()).find(target => target.name === "Nested vertex")?.weight).toBeCloseTo(0.4, 4);
+        await expect.poll(async () => (await targets()).find(target => target.name === "Nested vertex")?.weight).toBeCloseTo(0.5, 4);
         await slider.fill("0");
         await slider.dispatchEvent("input");
         await expect.poll(async () => (await targets()).find(target => target.name === "Nested vertex")?.weight).toBe(0);
@@ -98,6 +99,29 @@ test("parent GroupMorph applies nested material and vertex morphs and resets the
         await expect.poll(async () => (await inspectMorph("Parent")).weight).toBeCloseTo(0.4, 2);
         await expect.poll(async () => (await inspectMorph("Nested vertex")).weight).toBeCloseTo(0.15, 2);
         await expect.poll(async () => (await targets()).find(target => target.name === "Nested vertex")?.weight).toBeCloseTo(0.35, 4);
+
+        // Original VMD with two keys for the system morph and no other tracks.
+        const motion = Buffer.alloc(58 + 2 * 23 + 4 * 4);
+        motion.write("Vocaloid Motion Data 0002");
+        motion.writeUInt32LE(2, 54);
+        motion.write("Nested vertex", 58);
+        motion.writeUInt32LE(60, 73);
+        motion.writeFloatLE(0.5, 77);
+        motion.write("Nested vertex", 81);
+        motion.writeUInt32LE(90, 96);
+        const motionPath = resolve(launched.tempDir, "system-morph.vmd");
+        await writeFile(motionPath, motion);
+        await launched.app.evaluate(({ dialog }, filePath) => {
+            dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [filePath] });
+        }, motionPath);
+        await page.locator('.app-menu-trigger[data-i18n="menu.file"]').click();
+        await page.locator('[data-menu-command="file.openMotion"]').click();
+        await expect.poll(() => page.evaluate(() => window.mmdModokiE2e.exportProjectState().scene.models[0].motionImports.length)).toBe(1);
+        await edit("mmd_set_playback", { action: "seek", frame: 60 });
+        await expect.poll(async () => (await targets()).find(target => target.name === "Nested vertex")?.weight).toBeCloseTo(0.5, 4);
+        await edit("mmd_set_playback", { action: "seek", frame: 90 });
+        await expect.poll(async () => (await targets()).find(target => target.name === "Nested vertex")?.weight).toBe(0);
+        await expect(page.locator('#morph-controls [data-morph-name="Nested vertex"]')).toHaveCount(0);
     } finally {
         await launched.close();
     }
