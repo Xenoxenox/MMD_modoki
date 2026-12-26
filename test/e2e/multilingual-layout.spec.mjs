@@ -103,7 +103,7 @@ test("supported locales keep translated labels inspectable", async ({}, testInfo
       await page.locator(".toast").evaluateAll((elements) => elements.forEach((element) => element.remove()));
       await localeSelect.selectOption(locale);
       await expect(page.locator("html")).toHaveAttribute("lang", locale);
-      await expect(page.locator("#shader-panel-toggle-text")).toHaveText("Effect");
+      await expect(page.locator("#shader-panel-toggle-text")).toHaveText(dictionaries[locale]["toolbar.fx.short"]);
 
       const clipped = await collectTranslatedTextLayout(page);
       expect(clipped, `${locale} main labels`).toEqual([]);
@@ -193,6 +193,7 @@ test("settings, export dialogs and RC lighting controls follow the toolbar langu
       ["view", "view.lightShadowSettings", "dialog.lightShadow.title", "label.shadowQuality"],
       ["background", "background.settings", "dialog.background.title", "dialog.background.style"],
       ["window", "tools.experimentalSettings", "menu.tools.experimentalSettings", "experiment.pbrNote"],
+      ["tools", "tools.mmdOptimizedFormat", "dialog.mmdOptimizedFormat.title", "dialog.mmdOptimizedFormat.note"],
       ["file", "file.exportPng", "dialog.pngExport.title", "dialog.pngExport.memoryNote"],
       ["file", "file.exportPngSequence", "dialog.pngSequenceExport.title", "dialog.pngSequenceExport.export"],
       ["file", "file.webmExportSettings", "dialog.webmExport.title", "dialog.webmExport.includeAudio"],
@@ -215,6 +216,10 @@ test("settings, export dialogs and RC lighting controls follow the toolbar langu
           const dialog = page.getByRole("dialog", { name: strings[titleKey], exact: true });
           const body = dialog.locator(".app-menu-dialog-body");
           await expect(body.getByText(strings[contentKey], { exact: true })).toBeVisible();
+          if (command === "tools.mmdOptimizedFormat") {
+            await expect(body.getByText(strings["dialog.mmdOptimizedFormat.modelTitle"], { exact: true })).toBeVisible();
+            await expect(body.getByText(strings["dialog.mmdOptimizedFormat.motionTitle"], { exact: true })).toBeVisible();
+          }
           expect(await body.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
           if (command === "file.webmExportSettings") {
             await dialog.screenshot({ path: testInfo.outputPath(`webm-${locale}.png`) });
