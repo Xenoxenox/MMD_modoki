@@ -361,8 +361,10 @@ export function applyPbrMmdLikeShadowTintSettings(
 ): boolean {
     if (!isPbrPresetMaterialTarget(material)) return false;
     const state = getOrCreatePbrPresetRuntimeState(material);
+    const nextStrength = Math.max(0, Math.min(1, Number.isFinite(strength) ? strength : 0));
+    if (state.shadowTintColor.equals(color) && state.shadowTintStrength === nextStrength) return false;
     state.shadowTintColor.copyFrom(color);
-    state.shadowTintStrength = Math.max(0, Math.min(1, Number.isFinite(strength) ? strength : 0));
+    state.shadowTintStrength = nextStrength;
     syncPbrMmdLikeShadowTint(material, state);
     return isPbrShadowTintPreset(state.materialShaderPreset);
 }

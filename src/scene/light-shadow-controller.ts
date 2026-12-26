@@ -1,4 +1,5 @@
 import { Color3 } from "@babylonjs/core/Maths/math.color";
+import { MmdStandardMaterial } from "babylon-mmd/esm/Loader/mmdStandardMaterial";
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
 import { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
@@ -18,19 +19,8 @@ import {
     isPbrShadowTintPreset,
 } from "../render/pbr-mmd-like-toon-settings";
 
-type LightShadowMaterialColor = {
-    set?: (r: number, g: number, b: number, a: number) => void;
-    r?: number;
-    g?: number;
-    b?: number;
-    a?: number;
-};
-
 type LightShadowMaterial = object & {
     subMaterials?: Array<LightShadowMaterial | null | undefined>;
-    toonTextureMultiplicativeColor?: LightShadowMaterialColor | null;
-    toonTextureAdditiveColor?: LightShadowMaterialColor | null;
-    useToonTextureColor?: boolean;
 };
 
 type LightShadowHostStatics = {
@@ -334,9 +324,7 @@ function kelvinToColor(kelvin: number): Color3 {
     );
 }
 
-function collectMaterials(meshes: Mesh[]): Set<LightShadowMaterial> {
-    const materials = new Set<LightShadowMaterial>();
-
+function collectMaterials(meshes: readonly Mesh[], materials: Set<LightShadowMaterial>): void {
     for (const mesh of meshes) {
         const material = mesh.material as LightShadowMaterial | null;
         if (!material) continue;
@@ -348,8 +336,6 @@ function collectMaterials(meshes: Mesh[]): Set<LightShadowMaterial> {
             materials.add(material);
         }
     }
-
-    return materials;
 }
 
 export function initializeLightShadowSystem(host: LightShadowHost): void {
@@ -451,7 +437,7 @@ export function getLightFlatColorInfluence(host: LightShadowHost): number {
 export function setLightFlatColorInfluence(host: LightShadowHost, v: number): void {
     host.lightFlatColorInfluenceValue = clamp01(v);
     getLightShadowHostStatics(host).toonFlatLightColorInfluence = host.lightFlatColorInfluenceValue;
-    applyToonShadowInfluenceToAllModels(host);
+    applyToonShadowInfluenceToAllModels(host, true);
 }
 
 export function getShadowColor(host: LightShadowHost): { r: number; g: number; b: number } {
@@ -684,23 +670,23 @@ export function setOcclusionShadowEdgeSoftness(host: LightShadowHost, v: number)
     applyShadowEdgeSoftness(host);
 }
 
-export function applyToonShadowInfluenceToAllModels(host: LightShadowHost): void {
-    for (const sceneModel of host.sceneModels) {
-        const meshes = [sceneModel.mesh, ...sceneModel.mesh.getChildMeshes()];
-        applyToonShadowInfluenceToMeshes(host, meshes as Mesh[]);
+export function applyToonShadowInfluenceToAllModels(host: LightShadowHost, shaderSourceChanged = false): void {
+    const materials = new Set<LightShadowMaterial>();
+    for (const { mesh } of host.sceneModels) {
+        collectMaterials([mesh, ...mesh.getChildMeshes()] as Mesh[], materials);
     }
-
-    if (typeof host.getAccessoryMeshes === "function") {
-        const accessoryMeshes = host.getAccessoryMeshes();
-        if (Array.isArray(accessoryMeshes) && accessoryMeshes.length > 0) {
-            applyToonShadowInfluenceToMeshes(host, accessoryMeshes as Mesh[]);
-        }
-    }
+    const accessories = host.getAccessoryMeshes?.();
+    if (accessories) collectMaterials(accessories, materials);
+    applySceneToonShading(host, materials, shaderSourceChanged);
 }
 
 export function applyToonShadowInfluenceToMeshes(host: LightShadowHost, meshes: Mesh[]): void {
-    const materials = collectMaterials(meshes);
+    const materials = new Set<LightShadowMaterial>();
+    collectMaterials(meshes, materials);
+    applySceneToonShading(host, materials);
+}
 
+export function applySceneToonShading(host: LightShadowHost, materials: Iterable<object>, shaderSourceChanged = false): void {
     const lightTintR = clampLightColorScale(host.lightColorScaleValue.r);
     const lightTintG = clampLightColorScale(host.lightColorScaleValue.g);
     const lightTintB = clampLightColorScale(host.lightColorScaleValue.b);
@@ -711,48 +697,24 @@ export function applyToonShadowInfluenceToMeshes(host: LightShadowHost, meshes: 
     const toonInfluence = clamp01(host.toonShadowInfluenceValue);
 
     for (const mat of materials) {
-        if (isPbrShadowTintPreset(getPbrMaterialShaderPreset(mat))) {
-            applyPbrMmdLikeShadowTintSettings(
-                mat,
-                host.shadowGroundColorValue,
-                getPbrMmdLikeShadowTintStrength(toonInfluence),
-            );
+        if (mat instanceof MmdStandardMaterial) {
+            // These are scene shader inputs. The proxy only writes them on the legacy Toon-less path.
+            const light = mat.toonTextureMultiplicativeColor;
+            const shadow = mat.toonTextureAdditiveColor;
+            const lightChanged = light.r !== lightTintR || light.g !== lightTintG || light.b !== lightTintB || light.a !== lightFlatStrength;
+            const shadowChanged = shadow.r !== shadowR || shadow.g !== shadowG || shadow.b !== shadowB || shadow.a !== toonInfluence;
+            if (lightChanged) light.set(lightTintR, lightTintG, lightTintB, lightFlatStrength);
+            if (shadowChanged) shadow.set(shadowR, shadowG, shadowB, toonInfluence);
+            if (lightChanged || shadowChanged || (shaderSourceChanged && mat.toonTexture)) {
+                host.markMaterialShaderDirty(mat);
+            }
+        } else if (isPbrShadowTintPreset(getPbrMaterialShaderPreset(mat)) && applyPbrMmdLikeShadowTintSettings(
+            mat,
+            host.shadowGroundColorValue,
+            getPbrMmdLikeShadowTintStrength(toonInfluence),
+        )) {
             host.markMaterialShaderDirty(mat);
         }
-
-        if (!("toonTextureMultiplicativeColor" in mat)) continue;
-        const toonMultiplicativeColor = mat.toonTextureMultiplicativeColor;
-        if (!toonMultiplicativeColor || typeof toonMultiplicativeColor !== "object") continue;
-
-        const toonAdditiveColor = ("toonTextureAdditiveColor" in mat)
-            ? mat.toonTextureAdditiveColor
-            : null;
-
-        if ("useToonTextureColor" in mat) {
-            mat.useToonTextureColor = true;
-        }
-
-        if (typeof toonMultiplicativeColor.set === "function") {
-            toonMultiplicativeColor.set(lightTintR, lightTintG, lightTintB, lightFlatStrength);
-        } else {
-            (toonMultiplicativeColor as { r?: number }).r = lightTintR;
-            (toonMultiplicativeColor as { g?: number }).g = lightTintG;
-            (toonMultiplicativeColor as { b?: number }).b = lightTintB;
-            (toonMultiplicativeColor as { a?: number }).a = lightFlatStrength;
-        }
-
-        if (toonAdditiveColor && typeof toonAdditiveColor === "object") {
-            if (typeof toonAdditiveColor.set === "function") {
-                toonAdditiveColor.set(shadowR, shadowG, shadowB, toonInfluence);
-            } else {
-                (toonAdditiveColor as { r?: number }).r = shadowR;
-                (toonAdditiveColor as { g?: number }).g = shadowG;
-                (toonAdditiveColor as { b?: number }).b = shadowB;
-                (toonAdditiveColor as { a?: number }).a = toonInfluence;
-            }
-        }
-
-        host.markMaterialShaderDirty(mat);
     }
 }
 

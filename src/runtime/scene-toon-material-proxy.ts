@@ -48,7 +48,6 @@ export class SceneToonMaterialProxy extends StandardMaterialProxy {
             // Keep the original proxy behavior on the Toon-less path.
             material.toonTextureMultiplicativeColor.set(...this.toonTextureMultiplicativeColor);
             material.toonTextureAdditiveColor.set(...this.toonTextureAdditiveColor);
-            return;
         }
         // The built-in shader binds these separately from the scene's Toon colors.
         let colors = toonMorphColors.get(material);

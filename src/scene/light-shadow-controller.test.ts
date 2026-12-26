@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
     applyLightColorTemperature,
+    applyToonShadowInfluenceToMeshes,
     createCsmDepthBoundsCameraObserver,
     getSerializedLightDirection,
     getDirectionalShadowProjectionDepthRange,
@@ -25,6 +26,50 @@ import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Matrix } from "@babylonjs/core/Maths/math.vector";
 import { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGenerator";
 import { CascadedShadowGenerator } from "@babylonjs/core/Lights/Shadows/cascadedShadowGenerator";
+import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
+import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
+import type { UniformBuffer } from "@babylonjs/core/Materials/uniformBuffer";
+import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
+import { Scene } from "@babylonjs/core/scene";
+import { applyPbrMaterialShaderPreset } from "../render/pbr-mmd-like-toon-settings";
+import { SwitchableMaterialProxy } from "../runtime/switchable-material-proxy";
+
+it("updates only the affected PBR MMD-like shadow tint and keeps it through morph reset", () => {
+    const engine = new NullEngine();
+    const scene = new Scene(engine);
+    try {
+        const material = new PBRMaterial("affected", scene);
+        const other = new PBRMaterial("other", scene);
+        applyPbrMaterialShaderPreset(material, "pbr-mmd-like");
+        applyPbrMaterialShaderPreset(other, "pbr-mmd-like");
+        const mesh = CreateBox("affected", {}, scene);
+        mesh.material = material;
+        const shadow = (target: PBRMaterial) => {
+            const updateFloat4 = vi.fn();
+            const uniforms = { updateFloat4 } as unknown as UniformBuffer;
+            target.pluginManager?.getPlugin("MmdLikePbrShadowTint")?.bindForSubMesh(uniforms, scene, engine, mesh.subMeshes[0]);
+            return updateFloat4.mock.calls.find(([name]) => name === "mmdLikeShadowTint")?.slice(1);
+        };
+        const host = {
+            lightColorScaleValue: Color3.White(), lightFlatStrengthValue: 0,
+            shadowGroundColorValue: new Color3(0.4, 0.5, 0.6), toonShadowInfluenceValue: 0.25,
+            markMaterialShaderDirty: vi.fn(),
+        };
+        const shading = host as unknown as Parameters<typeof applyToonShadowInfluenceToMeshes>[0];
+        const otherBefore = shadow(other);
+        const morph = new SwitchableMaterialProxy(material, []);
+        morph.diffuse[0] = 0.2;
+        morph.applyChanges();
+        applyToonShadowInfluenceToMeshes(shading, [mesh]);
+        expect(shadow(material)).toEqual([0.4, 0.5, 0.6, 0.75]);
+        applyToonShadowInfluenceToMeshes(shading, [mesh]);
+        expect(host.markMaterialShaderDirty.mock.calls).toEqual([[material]]);
+        morph.reset();
+        morph.applyChanges();
+        expect(shadow(material)).toEqual([0.4, 0.5, 0.6, 0.75]);
+        expect(shadow(other)).toEqual(otherBefore);
+    } finally { scene.dispose(); engine.dispose(); }
+});
 
 function createHost() {
     return {

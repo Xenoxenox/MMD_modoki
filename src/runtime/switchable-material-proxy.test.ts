@@ -103,7 +103,6 @@ describe("switchable material morph bridge", () => {
             proxy.applyChanges();
             expect(material.diffuseColor.g).toBe(0.4);
             expect(material.toonTextureAdditiveColor.asArray()).toEqual([0, 0, 0.3, 0]);
-            expect(getToonMorphColors(material).add).toEqual([0, 0, 0, 0]);
             applyMultiplyMorph(proxy, 0);
             expect(material.diffuseColor.g).toBe(1);
             expect(material.toonTextureAdditiveColor.asArray()).toEqual([0, 0, 0, 0]);

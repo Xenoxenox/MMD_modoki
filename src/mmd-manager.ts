@@ -408,6 +408,7 @@ import {
     applyLightColorTemperature as applyLightColorTemperatureImpl,
     applyShadowEdgeSoftness as applyShadowEdgeSoftnessImpl,
     applyShadowFrustumSize as applyShadowFrustumSizeImpl,
+    applySceneToonShading as applySceneToonShadingImpl,
     applyToonShadowInfluenceToAllModels as applyToonShadowInfluenceToAllModelsImpl,
     applyToonShadowInfluenceToMeshes as applyToonShadowInfluenceToMeshesImpl,
     getLightColor as getLightColorImpl,
@@ -4411,6 +4412,7 @@ uniform vec4 mmdToonMorphAdd;
             applied = materialApplied || applied;
             if (materialApplied) {
                 appliedMaterialCount += 1;
+                this.applySceneToonShading([target.material]);
             }
         }
         if (applied) {
@@ -4420,7 +4422,6 @@ uniform vec4 mmdToonMorphAdd;
                 // define to be rebuilt from the patched ShaderStore source.
                 this.subSurfaceCompositionUsesLocalGamma = null;
             }
-            this.applyToonShadowInfluenceToAllModels();
             this.syncFrameGraphRenderTargetState();
             const appearanceAfter = nextPreset === "pbr-skin-sss"
                 ? targets.map((target) => ({
@@ -10062,6 +10063,10 @@ uniform vec4 mmdToonMorphAdd;
         return applyToonShadowInfluenceToAllModelsImpl(this);
     }
 
+    public applySceneToonShading(materials: Iterable<object>): void {
+        applySceneToonShadingImpl(this as unknown as Parameters<typeof applySceneToonShadingImpl>[0], materials);
+    }
+
     private applyModelEdgeToMeshes(meshes: Mesh[]): void {
         const scale = this.modelEdgeWidthValue;
         const materials = new Set<MmdManagerMaterialLike>();
@@ -14280,7 +14285,7 @@ uniform vec4 mmdToonMorphAdd;
     set lightFlatColorInfluence(v: number) {
         this.lightFlatColorInfluenceValue = this.clampColor01(v);
         MmdManager.toonFlatLightColorInfluence = this.lightFlatColorInfluenceValue;
-        this.applyToonShadowInfluenceToAllModels();
+        applyToonShadowInfluenceToAllModelsImpl(this as unknown as Parameters<typeof applyToonShadowInfluenceToAllModelsImpl>[0], true);
     }
 
     getShadowColor(): { r: number; g: number; b: number } {
