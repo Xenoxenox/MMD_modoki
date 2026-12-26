@@ -9,7 +9,7 @@ let formLight=ndl*(1.5-0.5*ndl);
 let visibility=clamp(shadow,0.0,1.0);
 let shadowTint=clamp(uniforms.toonTextureAdditiveColor.rgb,vec3f(0.0),vec3f(1.0));
 let toonInfluence=clamp(uniforms.toonTextureAdditiveColor.a,0.0,1.0);
-let toonRaw=clamp(textureLoad(toonSampler,vec2i(0,0),0).rgb,vec3f(0.0),vec3f(1.0));
+let toonRaw=mmdApplyToonMorph(textureLoad(toonSampler,vec2i(0,0),0).rgb);
 let shadowColor=mix(shadowTint,toonRaw,toonInfluence);
 let surface=mix(shadowColor,vec3f(1.0),formLight*visibility);
 // Preserve a weak gradient inside cast shadows and across back-facing normals.

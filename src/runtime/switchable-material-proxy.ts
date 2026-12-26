@@ -3,8 +3,8 @@ import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { MmdStandardMaterial } from "babylon-mmd/esm/Loader/mmdStandardMaterial";
 import type { IMmdMaterialProxy } from "babylon-mmd/esm/Runtime/IMmdMaterialProxy";
-import { MmdStandardMaterialProxy } from "babylon-mmd/esm/Runtime/mmdStandardMaterialProxy";
 import { PbrMaterialProxy } from "./pbr-material-proxy";
+import { SceneToonMaterialProxy } from "./scene-toon-material-proxy";
 
 // The runtime retains this bridge for its entire lifetime. Only its material
 // delegate changes; bone/morph controllers and physics objects stay untouched.
@@ -21,7 +21,7 @@ export class SwitchableMaterialProxy implements IMmdMaterialProxy {
     private createDelegate(material: Material): IMmdMaterialProxy {
         const delegate = material instanceof PBRMaterial
             ? new PbrMaterialProxy(material, this.meshes)
-            : new MmdStandardMaterialProxy(material as MmdStandardMaterial, this.meshes);
+            : new SceneToonMaterialProxy(material as MmdStandardMaterial, this.meshes);
         this.delegates.set(material, delegate);
         return delegate;
     }

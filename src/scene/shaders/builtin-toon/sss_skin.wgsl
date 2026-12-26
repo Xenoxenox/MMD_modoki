@@ -9,10 +9,8 @@
 let skinSssShadowTint=clamp(uniforms.toonTextureAdditiveColor.rgb,vec3f(0.0),vec3f(1.0));
 let skinSssToonInfluence=clamp(uniforms.toonTextureAdditiveColor.a,0.0,1.0);
 let skinSssToonShadowPixel=vec2i(0,0);
-let skinSssToonRaw=clamp(
-    textureLoad(toonSampler,skinSssToonShadowPixel,0).rgb,
-    vec3f(0.0),
-    vec3f(1.0)
+let skinSssToonRaw=mmdApplyToonMorph(
+    textureLoad(toonSampler,skinSssToonShadowPixel,0).rgb
 );
 let skinSssShadowBand=mix(skinSssShadowTint,skinSssToonRaw,skinSssToonInfluence);
 #else

@@ -161,6 +161,7 @@ import { isDebugLogEnabled, logDebugIfEnabled, logInfo, logWarn, toLogErrorData 
 import { loadPMX as loadPMXImpl } from "./assets/model-asset-service";
 import { prepareModelMaterialSwitch, type PreparedMaterialSwitch } from "./assets/model-material-switch";
 import { SwitchableMaterialProxy } from "./runtime/switchable-material-proxy";
+import { getToonMorphColors } from "./runtime/scene-toon-material-proxy";
 import { MaterialVisibilityController } from "./scene/material-visibility-controller";
 import { captureMaterialBank, type MaterialSettingsByMode } from "./project/material-mode-state";
 import { validateExternalParentTransaction, type ExternalParentIssue } from "./editor/external-parent-transaction";
@@ -1443,7 +1444,7 @@ let flatStrength=clamp(uniforms.toonTextureMultiplicativeColor.a,0.0,1.0);
 let shadowTint=clamp(uniforms.toonTextureAdditiveColor.rgb,vec3f(0.0),vec3f(1.0));
 let toonInfluence=clamp(uniforms.toonTextureAdditiveColor.a,0.0,1.0);
 let toonShadowPixel=vec2i(0,0);
-let toonRaw=clamp(textureLoad(toonSampler,toonShadowPixel,0).rgb,vec3f(0.0),vec3f(1.0));
+let toonRaw=mmdApplyToonMorph(textureLoad(toonSampler,toonShadowPixel,0).rgb);
 let selfMask=smoothstep(${selfMaskMin},${selfMaskMax},clamp(info.ndl,0.0,1.0));
 let occlusionMask=mix(smoothstep(${occlusionMaskMin},${occlusionMaskMax},clamp(mmdCsmUnfadedShadow,0.0,1.0)),1.0,mmdCsmEndFade);
 let geometricLitMask=clamp(selfMask*occlusionMask,0.0,1.0);
@@ -1471,7 +1472,7 @@ float flatStrength=clamp(toonTextureMultiplicativeColor.a,0.0,1.0);
 vec3 shadowTint=clamp(toonTextureAdditiveColor.rgb,vec3(0.0),vec3(1.0));
 float toonInfluence=clamp(toonTextureAdditiveColor.a,0.0,1.0);
 ivec2 toonShadowPixel=ivec2(0,0);
-vec3 toonRaw=clamp(texelFetch(toonSampler,toonShadowPixel,0).rgb,vec3(0.0),vec3(1.0));
+vec3 toonRaw=mmdApplyToonMorph(texelFetch(toonSampler,toonShadowPixel,0).rgb);
 float selfMask=smoothstep(${selfMaskMin},${selfMaskMax},clamp(info.ndl,0.0,1.0));
 float occlusionMask=mix(smoothstep(${occlusionMaskMin},${occlusionMaskMax},clamp(mmdCsmUnfadedShadow,0.0,1.0)),1.0,mmdCsmEndFade);
 float geometricLitMask=clamp(selfMask*occlusionMask,0.0,1.0);
@@ -1634,13 +1635,21 @@ toonContactAo=0.0;
                         : (codeMap[key] as string).replace(target, replacementBlock);
                 }
 
-                if (isWgsl && typeof codeMap["CUSTOM_FRAGMENT_DEFINITIONS"] === "string") {
-                    const definitions = codeMap["CUSTOM_FRAGMENT_DEFINITIONS"] as string;
-                    if (!definitions.includes("mmdContactAoDepthSampler")) {
-                        codeMap["CUSTOM_FRAGMENT_DEFINITIONS"] = `${definitions}
+                const definitions = codeMap["CUSTOM_FRAGMENT_DEFINITIONS"];
+                if (typeof definitions === "string") {
+                    const toonMorphDefinition = isWgsl
+                        ? `fn mmdApplyToonMorph(toonSample: vec3f) -> vec3f {
+    return clamp(toonSample * uniforms.mmdToonMorphMultiply.rgb + uniforms.mmdToonMorphAdd.rgb, vec3f(0.0), vec3f(1.0));
+}`
+                        : `vec3 mmdApplyToonMorph(vec3 toonSample) {
+    return clamp(toonSample * mmdToonMorphMultiply.rgb + mmdToonMorphAdd.rgb, vec3(0.0), vec3(1.0));
+}`;
+                    codeMap["CUSTOM_FRAGMENT_DEFINITIONS"] = `${definitions}
+#if defined(TOON_TEXTURE) && defined(TOON_TEXTURE_COLOR)
+${toonMorphDefinition}
+#endif
 ${contactAoDefinitions}
 `;
-                    }
                 }
 
                 if (typeof codeMap["CUSTOM_FRAGMENT_MAIN_BEGIN"] === "string") {
@@ -1752,6 +1761,7 @@ ${beforeFogAppendBlock}
 
         const patchGetUniforms = (
             ctor: { prototype: { getUniforms?: (shaderLanguage?: ShaderLanguage) => unknown } },
+            isWgsl: boolean,
         ): void => {
             const originalGetUniforms = ctor.prototype.getUniforms;
             if (typeof originalGetUniforms !== "function") return;
@@ -1766,12 +1776,23 @@ ${beforeFogAppendBlock}
                 }
 
                 uniforms.ubo ??= [];
-                if (!uniforms.ubo.some((entry) => entry.name === "mmdContactAoParams")) {
+                uniforms.ubo.push(
+                    { name: "mmdToonMorphMultiply", size: 4, type: "vec4" },
+                    { name: "mmdToonMorphAdd", size: 4, type: "vec4" },
+                );
+                if (isWgsl) {
                     uniforms.ubo.push(
                         { name: "mmdContactAoParams", size: 4, type: "vec4" },
                         { name: "mmdContactAoScreenSize", size: 2, type: "vec2" },
                         { name: "mmdContactAoFade", size: 2, type: "vec2" },
                     );
+                } else {
+                    uniforms.fragment += `
+#if defined(TOON_TEXTURE) && defined(TOON_TEXTURE_COLOR)
+uniform vec4 mmdToonMorphMultiply;
+uniform vec4 mmdToonMorphAdd;
+#endif
+`;
                 }
                 return uniforms;
             };
@@ -1779,11 +1800,12 @@ ${beforeFogAppendBlock}
 
         const patchBindForSubMesh = (
             ctor: { prototype: { bindForSubMesh?: (...args: unknown[]) => void } },
+            isWgsl: boolean,
         ): void => {
             const originalBindForSubMesh = ctor.prototype.bindForSubMesh;
             if (typeof originalBindForSubMesh !== "function") return;
 
-            ctor.prototype.bindForSubMesh = function patchedBindForSubMesh(...args: unknown[]): void {
+            ctor.prototype.bindForSubMesh = function patchedBindForSubMesh(this: { _material?: unknown }, ...args: unknown[]): void {
                 originalBindForSubMesh.apply(this, args);
 
                 const uniformBuffer = args[0] as {
@@ -1794,6 +1816,14 @@ ${beforeFogAppendBlock}
                 } | undefined;
                 const scene = args[1] as Scene | undefined;
                 if (!uniformBuffer || !scene) return;
+
+                const material = this._material;
+                if (material instanceof MmdStandardMaterial && material.toonTexture) {
+                    const { multiply, add } = getToonMorphColors(material);
+                    uniformBuffer.updateFloat4?.("mmdToonMorphMultiply", multiply[0], multiply[1], multiply[2], multiply[3]);
+                    uniformBuffer.updateFloat4?.("mmdToonMorphAdd", add[0], add[1], add[2], add[3]);
+                }
+                if (!isWgsl) return;
 
                 const strength = MmdManager.toonContactAoEnabled ? MmdManager.toonContactAoStrength : 0;
                 const radius = MmdManager.toonContactAoEnabled ? MmdManager.toonContactAoRadius : 0.8;
@@ -1828,8 +1858,10 @@ ${beforeFogAppendBlock}
         patchGetSamplers(MmdStandardShaderPluginWGSL as unknown as { prototype: { getSamplers?: (samplers: string[]) => void } });
         patchPrepareDefines(MmdStandardShaderPluginGLSL as unknown as { prototype: { prepareDefines?: (...args: unknown[]) => void } }, false);
         patchPrepareDefines(MmdStandardShaderPluginWGSL as unknown as { prototype: { prepareDefines?: (...args: unknown[]) => void } }, true);
-        patchGetUniforms(MmdStandardShaderPluginWGSL as unknown as { prototype: { getUniforms?: (shaderLanguage?: ShaderLanguage) => unknown } });
-        patchBindForSubMesh(MmdStandardShaderPluginWGSL as unknown as { prototype: { bindForSubMesh?: (...args: unknown[]) => void } });
+        patchGetUniforms(MmdStandardShaderPluginGLSL, false);
+        patchGetUniforms(MmdStandardShaderPluginWGSL, true);
+        patchBindForSubMesh(MmdStandardShaderPluginGLSL as unknown as { prototype: { bindForSubMesh?: (...args: unknown[]) => void } }, false);
+        patchBindForSubMesh(MmdStandardShaderPluginWGSL as unknown as { prototype: { bindForSubMesh?: (...args: unknown[]) => void } }, true);
         MmdManager.toonLightSeparationShaderPatched = true;
     }
 

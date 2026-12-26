@@ -8,7 +8,7 @@ let lightTint=max(uniforms.toonTextureMultiplicativeColor.rgb,vec3f(0.0));
 let flatStrength=clamp(uniforms.toonTextureMultiplicativeColor.a,0.0,1.0);
 let shadowTint=clamp(uniforms.toonTextureAdditiveColor.rgb,vec3f(0.0),vec3f(1.0));
 let toonInfluence=clamp(uniforms.toonTextureAdditiveColor.a,0.0,1.0);
-let toonShadowBand=mix(shadowTint,toonRaw,toonInfluence);
+let toonShadowBand=mix(shadowTint,mmdApplyToonMorph(toonRaw),toonInfluence);
 #else
 let toonShadowBand=toonRaw;
 #endif
