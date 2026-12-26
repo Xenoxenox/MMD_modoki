@@ -37,7 +37,7 @@ for (const backend of ["frameGraph", "classic"]) test(`MCP read-only model inven
             expect(before.status.editPermission).toBe(false);
             const allowed = {
                 bones: ["index", "name", "nameUnique", "transform", "movable", "rotatable", "editable"],
-                morphs: ["index", "name", "weight", "nameUnique", "editable", "editBlockedReason"],
+                morphs: ["index", "name", "weight", "nameUnique", "editable", "editBlockedReason", "category", "panelVisible"],
                 materials: ["index", "key", "name", "visible", "presetId", "pbrPresetId"],
             };
             for (const kind of ["bones", "morphs", "materials"]) {

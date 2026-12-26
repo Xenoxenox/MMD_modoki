@@ -121,7 +121,6 @@ export const automationHelpTopics: readonly AutomationHelpTopic[] = [
     {
         id: "model-inventory", title: "モデルのボーン・モーフ・材質一覧", aliases: ["inventory", "list bones", "list morphs", "list materials", "名前", "一覧", "ボーン", "モーフ", "材質"],
         status: "implemented", summary: "mmd_inspectで指定モデルの編集対象を一覧取得。モデル本体の非公開とは区別します。",
-        body: "mmd_get_context.modelsのinstanceIdを使い、mmd_inspectへtarget、modelInstanceId、kind:bones|morphs|materialsを指定。モデルが未選択でも参照のみの権限で取得でき、GUIの選択を変更しません。totalCount、各項目のindex/name、nextOffset、editRevisionを返します。続きはoffset:nextOffsetとexpectedEditRevisionを指定。bonesは移動/回転可否と現在transform、morphsは現在weightと名前の一意性・編集不可理由、materialsはkey・visible・プリセットIDを取得。indexは一覧内の0始まり番号で、編集toolのID引数ではありません。編集はboneName/morphName/materialKeyを使用。同名のボーン/モーフは編集不可。モーフの編集には対象選択が必要で、未選択ではeditBlockedReason:model_not_selected。取得不能weightはnull。editableはMCP編集許可を与えません。名前・編集値を返しても、頂点・モーフ形状差分・テクスチャ原本・モデルバイナリは返しません。",
         body: "mmd_get_context.modelsのinstanceIdを使い、mmd_inspectへtarget、modelInstanceId、kind:bones|morphs|materialsを指定。モデルが未選択でも参照のみの権限で取得でき、GUIの選択を変更しません。totalCount、各項目のindex/name、nextOffset、editRevisionを返します。続きはoffset:nextOffsetとexpectedEditRevisionを指定。bonesは移動/回転可否と現在transform、morphsはcategory(0..4)・panelVisible・現在weight・名前の一意性・編集不可理由、materialsはkey・visible・プリセットIDを取得。indexは一覧内の0始まり番号で、編集toolのID引数ではありません。編集はboneName/morphName/materialKeyを使用。同名のボーン/モーフは編集不可。モーフの編集には対象選択が必要で、未選択ではeditBlockedReason:model_not_selected。取得不能weightはnull。editableはMCP編集許可を与えません。名前・編集値を返しても、頂点・モーフ形状差分・テクスチャ原本・モデルバイナリは返しません。",
     },
     {
