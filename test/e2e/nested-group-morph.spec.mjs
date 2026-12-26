@@ -87,6 +87,16 @@ test("parent GroupMorph applies nested material and vertex morphs and resets the
         await edit("mmd_set_playback", { action: "seek", frame: 30 });
         await edit("mmd_set_morphs", { modelInstanceId, morphs: [{ morphName: "Parent", weight: 0 }, { morphName: "Nested vertex", weight: 0 }], mode: "preview", dryRun: false });
         await edit("mmd_register_keyframes", { scope: { kind: "model", modelInstanceId }, tracks: morphTracks, collision: "replace" });
+        await edit("mmd_set_playback", { action: "seek", frame: 0 });
+        await expect.poll(async () => (await targets()).find(target => target.name === "Nested vertex")?.weight).toBeCloseTo(0.7, 4);
+        const playing = page.waitForFunction(() => {
+            const frame = Number(document.getElementById("current-frame").value);
+            const weight = window.mmdModokiE2e.getMorphGeometryForE2e().flatMap(mesh => mesh.targets)
+                .find(target => target.name === "Nested vertex")?.weight;
+            return frame >= 8 && frame <= 22 && Math.abs(weight - 0.7 * (1 - frame / 30)) < 0.06;
+        });
+        await Promise.all([playing, page.locator("#viewport-seek-play-toggle").click()]);
+        await edit("mmd_set_playback", { action: "pause" });
         await edit("mmd_set_playback", { action: "seek", frame: 15 });
         await expect.poll(async () => (await inspectMorph("Parent")).weight).toBeCloseTo(0.4, 2);
         await expect.poll(async () => (await inspectMorph("Nested vertex")).weight).toBeCloseTo(0.15, 2);
