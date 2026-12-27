@@ -19,6 +19,7 @@ vi.mock("electron", () => ({
         on: (name: string, fn: (...args: unknown[]) => unknown) => mocks.events.set(name, fn),
     },
     safeStorage: { isEncryptionAvailable: () => true, getSelectedStorageBackend: () => "test", encryptString: (text: string) => Buffer.from(text) },
+    nativeImage: { createFromBitmap: (_pixels: Buffer, size: { width: number; height: number }) => ({ isEmpty: () => false, getSize: () => size, toPNG: () => Buffer.from("png") }) },
 }));
 vi.mock("node:fs/promises", () => ({
     readFile: async () => { throw Object.assign(new Error("absent"), { code: "ENOENT" }); },
@@ -47,13 +48,15 @@ function editor() {
         return fn(event, ...args);
     };
     const reply = (request: AutomationRequest, data: Record<string, unknown>) => mocks.events.get("automation:reply")?.(event, { requestId: request.requestId, result: { data } });
+    const frameReply = (request: AutomationRequest, data: Record<string, unknown>, viewportFrame: { width: number; height: number; pixels: Uint8Array }) =>
+        mocks.events.get("automation:reply")?.(event, { requestId: request.requestId, result: { data, viewportFrame } });
     const configure = async (enabled: boolean, detailed: boolean) => await invoke("configure", enabled, false, detailed) as AutomationState;
     const dispatch = (state: AutomationState) => {
         if (!mocks.dispatch) throw new Error("Listener not started");
         return mocks.dispatch("mmd_inspect_detail", { target: { editorSessionId: state.sessionId, sceneGeneration: 0 },
             modelInstanceId: "model-1", expectedEditRevision: 0, subject: { kind: "bone", index: 0 } });
     };
-    return { contents, window, requests, invoke, reply, configure, dispatch, event };
+    return { contents, window, requests, invoke, reply, frameReply, configure, dispatch, event };
 }
 
 describe("detailed diagnostics main permission boundary", () => {
@@ -62,17 +65,40 @@ describe("detailed diagnostics main permission boundary", () => {
         mocks.readOperationResource = undefined; mocks.resourceUpdated.mockClear(); mocks.invalidateResourceSubscriptions.mockClear();
     });
 
-    it.each(["mmd_capture_viewport", "mmd_capture_snapshot", "mmd_capture_viewport_sequence"] as const)("reports minimized %s before renderer dispatch and releases the capture lock", async tool => {
+    it("returns a PNG and explicit render source for minimized viewport capture", async () => {
         const app = editor();
         Object.assign(app.window, { isMinimized: () => true, isVisible: () => true });
+        const state = await app.configure(true, false);
+        const dispatch = mocks.dispatch;
+        if (!dispatch) throw new Error("Listener not started");
+        const target = { editorSessionId: state.sessionId, sceneGeneration: 0 };
+        const result = dispatch("mmd_capture_viewport", { target });
+        const observe = expect(result).resolves.toMatchObject({
+            data: { target, captureSource: "explicit_render", width: 2, height: 1 },
+            image: { mimeType: "image/png" },
+        });
+        const [capture] = app.requests;
+        if (capture) {
+            app.frameReply(capture, { target, frame: 6, editRevision: 1, rect: { x: 0, y: 0, width: 2, height: 1 } },
+                { width: 2, height: 1, pixels: new Uint8Array([10, 20, 30, 255, 40, 50, 60, 255]) });
+            await vi.waitFor(() => expect(app.requests).toHaveLength(2));
+            app.reply(app.requests[1], { target, frame: 6, editRevision: 1 });
+        }
+        await observe;
+        await app.configure(false, false);
+    });
+
+    it.each(["mmd_capture_viewport", "mmd_capture_snapshot", "mmd_capture_viewport_sequence"] as const)("reports hidden %s before renderer dispatch and releases the capture lock", async tool => {
+        const app = editor();
+        Object.assign(app.window, { isMinimized: () => false, isVisible: () => false });
         const state = await app.configure(true, false);
         expect(state.editable).toBe(false);
         const dispatch = mocks.dispatch;
         if (!dispatch) throw new Error("Listener not started");
         const args = { target: { editorSessionId: state.sessionId, sceneGeneration: 0 }, ...(tool === "mmd_capture_snapshot" ? { expectedEditRevision: 0 } : {}) };
         for (let attempt = 0; attempt < 2; attempt++) {
-            await expect(dispatch(tool, args)).rejects.toMatchObject({ code: "CAPTURE_UNAVAILABLE", details: { reason: "window_minimized" },
-                diagnostic: { recovery: { strategy: "user_action" }, error: { details: { reason: "window_minimized" } } } });
+            await expect(dispatch(tool, args)).rejects.toMatchObject({ code: "CAPTURE_UNAVAILABLE", details: { reason: "window_hidden" },
+                diagnostic: { recovery: { strategy: "user_action" }, error: { details: { reason: "window_hidden" } } } });
         }
         expect(app.requests).toHaveLength(0);
         await app.configure(false, false);

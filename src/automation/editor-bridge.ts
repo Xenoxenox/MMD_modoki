@@ -25,6 +25,7 @@ import { automationUserAction } from "./user-action";
 import { readMenuItems } from "./menu-catalog";
 import { t } from "../i18n";
 import { projectMorphInspectionItem } from "./morph-inspection";
+import { resolveViewportRect, type ViewportRect } from "./viewport-layout";
 
 export function connectAutomationEditor(manager: MmdManager, ui: UIController): void {
     let state: AutomationState | null = null;
@@ -44,6 +45,21 @@ export function connectAutomationEditor(manager: MmdManager, ui: UIController): 
     });
     const operations = new Map<string, { input: string; result: Record<string, unknown> }>();
     const disposers: (() => void)[] = [];
+    const canvas = document.getElementById("render-canvas");
+    let lastViewportRect: ViewportRect | undefined;
+    const viewportRect = (minimized: boolean): ViewportRect => {
+        const rect = resolveViewportRect(canvas?.getBoundingClientRect(), lastViewportRect, minimized);
+        lastViewportRect = rect;
+        return rect;
+    };
+    if (canvas) {
+        const observer = new ResizeObserver(() => {
+            const rect = canvas.getBoundingClientRect();
+            if (rect.width >= 1 && rect.height >= 1) lastViewportRect = rect;
+        });
+        observer.observe(canvas);
+        disposers.push(() => observer.disconnect());
+    }
     disposers.push(ui.onAutomationUserWaitingChanged(waiting => uiJobs.setWaitingForUser(waiting)));
     const listen = (name: string, callback: EventListener): void => {
         document.addEventListener(name, callback, true);
@@ -237,11 +253,9 @@ export function connectAutomationEditor(manager: MmdManager, ui: UIController): 
                 backend: manager.getPostEffectBackend(), physicsEnabled: manager.getPhysicsEnabled(), physicsConvergence: "not_observed", modelContentShared: false } };
         }
         if (request.tool === "mmd_capture_viewport" || request.tool === "mmd_capture_snapshot") {
-            const rect = document.getElementById("render-canvas")?.getBoundingClientRect();
-            if (!rect) throw new AutomationError("CAPTURE_UNAVAILABLE", { reason: "viewport_missing" });
-            if (rect.width < 1 || rect.height < 1) throw new AutomationError("CAPTURE_UNAVAILABLE", { reason: "invalid_rect" });
+            const rect = viewportRect(request.windowMinimized === true);
             if (busy()) throw new AutomationError("CAPTURE_UNAVAILABLE", { reason: "editor_busy" });
-            return { data: { ...before, physicsEnabled: manager.getPhysicsEnabled(), rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height } },
+            return { data: { ...before, physicsEnabled: manager.getPhysicsEnabled(), rect },
                 ...(request.includeViewportPhysics ? { viewportPhysics: manager.getPhysicsObservation() } : {}) };
         }
         if (request.tool === "mmd_inspect") {
@@ -602,24 +616,36 @@ export function connectAutomationEditor(manager: MmdManager, ui: UIController): 
         if (operations.size > 100) { const oldest = operations.keys().next().value; if (oldest) operations.delete(oldest); }
         return { data: result };
     }
+    let renderRequests: Promise<void> = Promise.resolve();
     disposers.push(window.electronAPI.automation.onRequest(request => {
+        const waitsOnly = request.tool === "mmd_wait_for_render";
+        const needsRender = waitsOnly || request.tool === "mmd_capture_viewport" || request.tool === "mmd_capture_snapshot";
         const run = async (): Promise<void> => {
             try {
-                if (["mmd_capture_viewport", "mmd_capture_snapshot", "mmd_wait_for_render"].includes(request.tool)) {
-                    // Validate before waiting, then revalidate the grant/scene after actual engine frames.
-                    execute(request);
-                    try { await manager.waitForAutomationRender(); }
-                    catch { throw new AutomationError("RENDER_UNAVAILABLE"); }
+                let frame: AutomationResult["viewportFrame"];
+                const startedAt = performance.now();
+                if (needsRender) {
+                    const initial = execute(request);
+                    const rect = initial.data.rect as ViewportRect | undefined;
+                    try {
+                        if (request.windowMinimized || document.hidden || !await manager.waitForAutomationRender()) {
+                            const { width, height } = rect ?? viewportRect(request.windowMinimized === true);
+                            const rendered = await manager.renderAutomationViewport(width, height, !waitsOnly, 8000 - (performance.now() - startedAt));
+                            if (rendered) frame = { ...rendered, pixelRatio: window.devicePixelRatio };
+                        }
+                    } catch { throw new AutomationError("RENDER_UNAVAILABLE"); }
                 }
                 const result = execute(request);
-                if (request.tool === "mmd_wait_for_render") result.data = { ...result.data, status: "observed", engineFrameEnds: 2,
+                if (waitsOnly) result.data = { ...result.data, status: "observed", engineFrameEnds: 2,
                     observedAt: new Date().toISOString(), renderCompletion: "engine_frames_observed", gpuCompletion: "not_observed" };
+                if (frame) result.viewportFrame = frame;
                 window.electronAPI.automation.reply({ requestId: request.requestId, result });
             } catch (error) {
                 window.electronAPI.automation.reply({ requestId: request.requestId, failure: toAutomationFailure(error) });
             }
         };
-        void run();
+        if (needsRender) renderRequests = renderRequests.then(run);
+        else void run();
     }));
     window.addEventListener("beforeunload", () => disposers.forEach(dispose => dispose()), { once: true });
 }

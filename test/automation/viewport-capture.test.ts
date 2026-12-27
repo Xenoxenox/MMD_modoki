@@ -1,6 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 import type { BrowserWindow, NativeImage } from "electron";
 import { captureViewportImage } from "../../src/main/automation/viewport-capture";
+import { resolveViewportRect } from "../../src/automation/viewport-layout";
+
+vi.mock("electron", () => ({
+    nativeImage: {
+        createFromBitmap: (pixels: Buffer, dimensions: { width: number; height: number }) => ({ pixels, getSize: () => dimensions, isEmpty: () => false }),
+    },
+}));
 
 function captureFixture() {
     const resized = { tag: "resized" } as unknown as NativeImage;
@@ -15,10 +22,9 @@ function captureFixture() {
 }
 
 describe("MCP viewport capture failure reasons", () => {
-    it.each(["window_destroyed", "window_minimized", "window_hidden"] as const)("rejects %s before accessing the capture surface", async reason => {
+    it.each(["window_destroyed", "window_hidden"] as const)("rejects %s before accessing the capture surface", async reason => {
         const fixture = captureFixture();
         if (reason === "window_destroyed") fixture.window.isDestroyed.mockReturnValue(true);
-        if (reason === "window_minimized") fixture.window.isMinimized.mockReturnValue(true);
         if (reason === "window_hidden") fixture.window.isVisible.mockReturnValue(false);
         await expect(fixture.capture()).rejects.toMatchObject({ code: "CAPTURE_UNAVAILABLE", details: { reason } });
         expect(fixture.window.webContents.getZoomFactor).not.toHaveBeenCalled();
@@ -50,12 +56,27 @@ describe("MCP viewport capture failure reasons", () => {
         const result = await fixture.capture({ x: 100, y: 50, width: 500, height: 400 }, 640);
         expect(fixture.window.webContents.capturePage).toHaveBeenCalledWith({ x: 200, y: 100, width: 800, height: 700 });
         expect(fixture.picture.resize).toHaveBeenCalledWith({ width: 640 });
-        expect(result).toBe(fixture.resized);
+        expect(result).toEqual({ picture: fixture.resized, captureSource: "composited" });
     });
 
     it("keeps a valid image below the requested limit without enlargement", async () => {
         const fixture = captureFixture();
-        expect(await fixture.capture()).toBe(fixture.picture);
+        expect(await fixture.capture()).toEqual({ picture: fixture.picture, captureSource: "composited" });
         expect(fixture.picture.resize).not.toHaveBeenCalled();
+    });
+
+    it("returns explicit-render pixels at the last size when minimized layout collapses", async () => {
+        const fixture = captureFixture();
+        fixture.window.isMinimized.mockReturnValue(true);
+        fixture.window.isVisible.mockReturnValue(false);
+        const previous = { x: 10, y: 20, width: 2, height: 1 };
+        const collapsed = { x: 0, y: 0, width: 0, height: 0 };
+        const rect = resolveViewportRect(collapsed, previous, true);
+        const result = await captureViewportImage(fixture.window as unknown as BrowserWindow, rect, 640, {
+            width: 2, height: 1, pixels: new Uint8Array([10, 20, 30, 255, 40, 50, 60, 255]),
+        });
+        expect(result).toMatchObject({ captureSource: "explicit_render", picture: { pixels: Buffer.from([30, 20, 10, 255, 60, 50, 40, 255]) } });
+        expect(result.picture.getSize()).toEqual({ width: 2, height: 1 });
+        expect(() => resolveViewportRect(collapsed, previous, false)).toThrow(expect.objectContaining({ details: { reason: "invalid_rect" } }));
     });
 });
