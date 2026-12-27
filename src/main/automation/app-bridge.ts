@@ -133,26 +133,37 @@ export function installAutomationAppBridge(report: (code: string, data?: Record<
         const owner = entry.window.webContents.id;
         if (capturing.has(owner)) throw new AutomationError("CAPTURE_BUSY");
         capturing.add(owner);
+        const validate = (): void => {
+            if (!entry.state.enabled || entry.state.grant !== grant) throw new AutomationError("ACCESS_REVOKED");
+            assertViewportCaptureWindow(entry.window);
+        };
+        const capture = async (requestTool: "mmd_capture_viewport" | "mmd_capture_snapshot", input: unknown, maxEdge: number, includePhysics = false) => {
+            validate();
+            let before = await requestEditor(entry, requestTool, input, includePhysics);
+            validate();
+            // If the window was minimized during the live-frame wait, draw the current scene explicitly.
+            if (!before.viewportFrame && entry.window.isMinimized()) {
+                before = await requestEditor(entry, requestTool, input, includePhysics);
+                validate();
+            }
+            const image = await captureViewportImage(entry.window, before.data.rect as ViewportRect, maxEdge, before.viewportFrame);
+            validate();
+            return { before, ...image };
+        };
         try {
             if (tool === "mmd_capture_viewport_sequence") {
                 const input = automationTools.mmd_capture_viewport_sequence.schema.parse(args);
-                const validate = (): void => {
-                    if (!entry.state.enabled || entry.state.grant !== grant) throw new AutomationError("ACCESS_REVOKED");
-                    assertViewportCaptureWindow(entry.window);
-                };
                 const result = await captureViewportSequence(input, {
                     validate, now: () => performance.now(), wait: ms => new Promise(resolve => setTimeout(resolve, ms)),
                     capture: async () => {
-                        const before = await requestEditor(entry, "mmd_capture_viewport", { target: input.target }, input.includePhysicsDiagnostics);
-                        validate();
-                        const { picture } = await captureViewportImage(entry.window, before.data.rect as ViewportRect, input.maxEdge, before.viewportFrame);
+                        const { before, picture, captureSource } = await capture("mmd_capture_viewport", { target: input.target }, input.maxEdge, input.includePhysicsDiagnostics);
                         const capturedAt = new Date().toISOString();
                         const jpeg = picture.toJPEG(80);
                         if (jpeg.length > 4 * 1024 * 1024) throw new AutomationError("CAPTURE_TOO_LARGE");
                         const after = await requestEditor(entry, "mmd_get_context", { target: input.target, detail: "summary" }, input.includePhysicsDiagnostics);
                         validate();
                         if ((after.data.target as { sceneGeneration: number }).sceneGeneration !== input.target.sceneGeneration) throw new AutomationError("SCENE_CHANGED");
-                        return { data: { capturedAt, ...picture.getSize(), frameBefore: before.data.frame, frameAfter: after.data.frame,
+                        return { data: { capturedAt, captureSource, ...picture.getSize(), frameBefore: before.data.frame, frameAfter: after.data.frame,
                             editRevisionBefore: before.data.editRevision, editRevisionAfter: after.data.editRevision,
                             playingBefore: before.data.playing, playingAfter: after.data.playing,
                             materialMode: after.data.materialMode, backend: after.data.backend },
@@ -162,31 +173,24 @@ export function installAutomationAppBridge(report: (code: string, data?: Record<
                 });
                 return { ...result, data: { ...result.data, target: input.target, maxEdge: input.maxEdge, jpegQuality: 80 } };
             }
-            assertViewportCaptureWindow(entry.window);
-            const before = await requestEditor(entry, tool, args);
-            // Renderer already observed ready engine frames. A second subscription waits for a
-            // future compositor change, which need not occur in a static viewport. capturePage
-            // requests the current surface directly; the state is revalidated below.
-            if (!entry.state.enabled || entry.state.grant !== grant) throw new AutomationError("ACCESS_REVOKED");
             const preview = tool === "mmd_capture_viewport" && automationTools.mmd_capture_viewport.schema.parse(args).quality === "preview";
-            const { picture, captureSource } = await captureViewportImage(entry.window, before.data.rect as ViewportRect, preview ? 640 : 1280, before.viewportFrame);
+            const { before, picture, captureSource } = await capture(tool, args, preview ? 640 : 1280);
             const encoded = preview ? picture.toJPEG(80) : picture.toPNG();
             if (encoded.length > 4 * 1024 * 1024) throw new AutomationError("CAPTURE_TOO_LARGE");
             const after = await requestEditor(entry, "mmd_get_context", { target: args.target, detail: tool === "mmd_capture_snapshot" ? "full" : "summary" });
-            if (!entry.state.enabled || entry.state.grant !== grant) throw new AutomationError("ACCESS_REVOKED");
+            validate();
             if (tool === "mmd_capture_snapshot") {
                 const input = automationTools.mmd_capture_snapshot.schema.parse(args);
                 const currentTarget = after.data.target as { sceneGeneration: number };
                 entry.snapshots.synchronize(`${grant}:${currentTarget.sceneGeneration}`);
                 if (currentTarget.sceneGeneration !== input.target.sceneGeneration) throw new AutomationError("SCENE_CHANGED");
                 if (after.data.editRevision !== input.expectedEditRevision || before.data.frame !== after.data.frame || after.data.playing || after.data.busy) throw new AutomationError("REVISION_CONFLICT");
-                assertViewportCaptureWindow(entry.window);
                 const image = { data: encoded.toString("base64"), mimeType: "image/png" as const };
                 const stored = entry.snapshots.add({ id: randomUUID(), label: input.label, capturedAt: new Date().toISOString(),
                     frame: Number(after.data.frame), editRevision: Number(after.data.editRevision), ...picture.getSize(),
                     camera: snapshotCameraSchema.parse(after.data.camera), physicsEnabled: Boolean(before.data.physicsEnabled),
-                    materialMode: String(after.data.materialMode), backend: String(after.data.backend), image });
-                return { data: { ...stored, target: after.data.target, source: "viewport", consistency: "observed", sceneModified: false, modelContentShared: false }, image };
+                    materialMode: String(after.data.materialMode), backend: String(after.data.backend), captureSource, image });
+                return { data: { ...stored, target: after.data.target, source: "viewport", captureSource, consistency: "observed", sceneModified: false, modelContentShared: false }, image };
             }
             return { data: { target: after.data.target, source: "viewport", captureSource, consistency: "observed", capturedAt: new Date().toISOString(),
                 frameBefore: before.data.frame, frameAfter: after.data.frame, editRevisionBefore: before.data.editRevision, editRevisionAfter: after.data.editRevision,

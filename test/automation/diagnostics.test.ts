@@ -32,10 +32,10 @@ describe("MCP diagnostic boundary", () => {
     });
     it.each([
         ["window_destroyed", "refresh_context", "mmd_get_context", "閉じられています"],
-        ["window_minimized", "user_action", "mmd_help", "最小化"],
+        ["window_minimized", "wait", "mmd_get_diagnostics", "最小化中でも通常は撮影できます"],
         ["window_hidden", "user_action", "mmd_help", "非表示"],
         ["invalid_rect", "user_action", "mmd_help", "表示領域"],
-        ["empty_image", "user_action", "mmd_help", "空"],
+        ["empty_image", "wait", "mmd_get_diagnostics", "空"],
         ["viewport_missing", "user_action", "mmd_help", "初期化"],
         ["editor_busy", "wait", "mmd_get_diagnostics", "status"],
     ] as const)("explains the safe capture reason %s with matching recovery", (reason, strategy, nextTool, message) => {
@@ -44,6 +44,11 @@ describe("MCP diagnostic boundary", () => {
         const described = describeAutomationFailure(failure);
         expect(described).toMatchObject({ error: { code: "CAPTURE_UNAVAILABLE", details: { reason } }, effects: { state: "none" }, recovery: { strategy, nextTool, retrySameInput: false } });
         expect(described.error.message).toContain(message);
+    });
+    it("does not ask users to restore a minimized or covered viewport when rendering times out", () => {
+        const result = describeAutomationFailure(toAutomationFailure(new AutomationError("RENDER_UNAVAILABLE")));
+        expect(result.recovery).toMatchObject({ strategy: "wait", nextTool: "mmd_get_diagnostics" });
+        expect(result.error.message).toContain("8秒");
     });
     it("does not accept arbitrary capture reasons or change another error's recovery", () => {
         expect(automationFailureSchema.safeParse({ code: "CAPTURE_UNAVAILABLE", details: { reason: "private path or raw exception" } }).success).toBe(false);

@@ -1,14 +1,12 @@
 import { nativeImage, type BrowserWindow, type NativeImage } from "electron";
 import type { AutomationViewportFrame } from "../../automation/contracts";
 import { AutomationError } from "../../automation/diagnostics";
-import type { ViewportRect } from "../../automation/viewport-layout";
+import type { ViewportCaptureSource, ViewportRect } from "../../automation/viewport-layout";
 
 export function assertViewportCaptureWindow(window: Pick<BrowserWindow, "isDestroyed" | "isMinimized" | "isVisible">): void {
     if (window.isDestroyed()) throw new AutomationError("CAPTURE_UNAVAILABLE", { reason: "window_destroyed" });
     if (!window.isMinimized() && !window.isVisible()) throw new AutomationError("CAPTURE_UNAVAILABLE", { reason: "window_hidden" });
 }
-
-export type ViewportCaptureSource = "composited" | "explicit_render";
 
 export async function captureViewportImage(window: BrowserWindow, rect: ViewportRect, maxEdge: number, frame?: AutomationViewportFrame): Promise<{ picture: NativeImage; captureSource: ViewportCaptureSource }> {
     assertViewportCaptureWindow(window);
@@ -38,7 +36,8 @@ export async function captureViewportImage(window: BrowserWindow, rect: Viewport
     const picture = await window.webContents.capturePage({ x, y, width: w, height: h });
     if (picture.isEmpty()) throw new AutomationError("CAPTURE_UNAVAILABLE", { reason: "empty_image" });
     const { width: imageWidth, height: imageHeight } = picture.getSize();
-    return { picture: fitCaptureImage(picture, imageWidth, imageHeight, maxEdge), captureSource: "composited" };
+    return { picture: Math.max(imageWidth, imageHeight) <= maxEdge ? picture
+        : picture.resize(imageWidth >= imageHeight ? { width: maxEdge } : { height: maxEdge }), captureSource: "composited" };
 }
 
 function fitCaptureImage(picture: NativeImage, width: number, height: number, maxEdge: number): NativeImage {

@@ -1,18 +1,19 @@
 import { AutomationError } from "./diagnostics";
 import { z } from "zod";
+import type { ViewportCaptureSource } from "./viewport-layout";
 
 const coordinate = z.object({ x: z.number().finite(), y: z.number().finite(), z: z.number().finite() }).strict();
 export const snapshotCameraSchema = z.object({ target: coordinate, rotation: coordinate, distance: z.number().finite(), fov: z.number().finite() }).strict();
 
 export type ViewportSnapshot = {
     id: string; label: string; capturedAt: string; frame: number; editRevision: number;
-    width: number; height: number; materialMode: string; backend: string;
+    width: number; height: number; materialMode: string; backend: string; captureSource: ViewportCaptureSource;
     camera: z.infer<typeof snapshotCameraSchema>; physicsEnabled: boolean;
     image: { data: string; mimeType: "image/png" };
 };
 const metadata = (value: ViewportSnapshot): Omit<ViewportSnapshot, "image"> => ({
     id: value.id, label: value.label, capturedAt: value.capturedAt, frame: value.frame, editRevision: value.editRevision,
-    width: value.width, height: value.height, materialMode: value.materialMode, backend: value.backend,
+    width: value.width, height: value.height, materialMode: value.materialMode, backend: value.backend, captureSource: value.captureSource,
     camera: value.camera, physicsEnabled: value.physicsEnabled,
 });
 

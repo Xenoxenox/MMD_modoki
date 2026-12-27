@@ -1,6 +1,7 @@
 import { AutomationError } from "./diagnostics";
 
 export type ViewportRect = { x: number; y: number; width: number; height: number };
+export type ViewportCaptureSource = "composited" | "explicit_render";
 
 export function resolveViewportRect(rect: ViewportRect | undefined, lastValid: ViewportRect | undefined, minimized: boolean): ViewportRect {
     if (!rect) throw new AutomationError("CAPTURE_UNAVAILABLE", { reason: "viewport_missing" });
