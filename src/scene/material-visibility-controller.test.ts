@@ -9,6 +9,20 @@ import { SwitchableMaterialProxy } from "../runtime/switchable-material-proxy";
 import { MaterialVisibilityController } from "./material-visibility-controller";
 
 describe("material draw visibility", () => {
+    it("excludes a zero-alpha material on load even when the mesh and material are shown", () => {
+        const engine = new NullEngine();
+        const scene = new Scene(engine);
+        try {
+            const mesh = MeshBuilder.CreateBox("model", {}, scene);
+            const material = new PBRMaterial("material", scene);
+            material.alpha = 0;
+            mesh.material = material;
+            new MaterialVisibilityController().sync([mesh], () => true);
+            expect(mesh.subMeshes).toHaveLength(0);
+            expect(mesh.isVisible).toBe(true);
+            expect(material.alpha).toBe(0);
+        } finally { scene.dispose(); engine.dispose(); }
+    });
     it("keeps an opaque material hidden across morph/preset writes and preserves the current alpha on restore", () => {
         const engine = new NullEngine();
         const scene = new Scene(engine);
