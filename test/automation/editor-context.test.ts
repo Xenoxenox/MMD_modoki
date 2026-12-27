@@ -33,7 +33,7 @@ async function editorContext() {
     const ui = { getAutomationHistoryState: () => ({ generation: 0, revision: 0, undoId: "undo", redoId: null }),
         getAutomationTimelineScope: () => ({ kind: "camera" }), getAutomationBusyReasons: vi.fn(() => reasons),
         onAutomationUserWaitingChanged: () => () => undefined };
-    vi.stubGlobal("document", { addEventListener: () => undefined, removeEventListener: () => undefined, querySelectorAll: () => [] });
+    vi.stubGlobal("document", { addEventListener: () => undefined, removeEventListener: () => undefined, querySelectorAll: () => [], getElementById: () => null });
     vi.stubGlobal("window", { addEventListener: () => undefined, removeEventListener: () => undefined,
         electronAPI: { logError: vi.fn(), automation: {
             getState: async () => state,

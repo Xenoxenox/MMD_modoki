@@ -3608,22 +3608,62 @@ uniform vec4 mmdToonMorphAdd;
     private materialModeSwitching = false;
     public isMaterialModeSwitching(): boolean { return this.materialModeSwitching; }
 
-    public waitForAutomationRender(): Promise<void> {
+    /** False means the compositor stopped driving scene frames, not that the scene is unready. */
+    public waitForAutomationRender(): Promise<boolean> {
         return new Promise((resolve, reject) => {
             let frames = 0;
+            let sceneFrame = this.scene.getFrameId();
+            let lastFrameAt = performance.now();
+            const silenceMs = 400;
             const observer = this.engine.onEndFrameObservable.add(() => {
+                const currentFrame = this.scene.getFrameId();
+                if (currentFrame === sceneFrame) return;
+                sceneFrame = currentFrame;
+                lastFrameAt = performance.now();
                 // Mode/material changes may still be compiling after their setter returns.
                 if (!this.scene.isReady() || !this.isPostEffectBackendReadyForCapture()) { frames = 0; return; }
-                if (++frames < 2) return;
-                clearTimeout(timer);
-                this.engine.onEndFrameObservable.remove(observer);
-                resolve();
+                if (++frames === 2) finish(true);
             });
-            const timer = setTimeout(() => {
+            const finish = (composited?: boolean): void => {
+                clearTimeout(timeout);
+                clearTimeout(paintCheck);
                 this.engine.onEndFrameObservable.remove(observer);
-                reject(new Error("Render unavailable"));
-            }, 8000); // Same readiness budget as export; bounded below the editor IPC deadline.
+                if (composited === undefined) reject(new Error("Render unavailable"));
+                else resolve(composited);
+            };
+            const checkPaint = (): void => {
+                const remaining = silenceMs - (performance.now() - lastFrameAt);
+                if (remaining <= 0 || document.hidden) finish(false);
+                else paintCheck = setTimeout(checkPaint, remaining);
+            };
+            let paintCheck = setTimeout(checkPaint, silenceMs);
+            const timeout = setTimeout(finish, 8000);
         });
+    }
+
+    public async renderAutomationViewport(width: number, height: number, readback: boolean, timeoutMs: number): Promise<RenderedExportFrame | undefined> {
+        const deadline = performance.now() + timeoutMs;
+        const scale = this.engine.getHardwareScalingLevel();
+        // Use the live drawing-buffer resolution, not the export defaults or minimized layout.
+        this.suspendSceneRenderCount++;
+        try {
+            if (this.frameGraphPostEffectsRebuildScheduled) await this.runScheduledFrameGraphPostEffectsBackendRebuild();
+            this.prepareExportRenderSurface(Math.round(width / scale), Math.round(height / scale));
+            const ready = await this.waitForPostEffectBackendReadyForCapture(deadline - performance.now(), () => new Promise(resolve => setTimeout(resolve, 16)));
+            if (!ready || performance.now() >= deadline) throw new Error("Viewport render unavailable");
+            for (let i = 0; i < 2; i++) {
+                this.engine.beginFrame();
+                try {
+                    // Use live effect state and elapsed time, rather than the exporter’s frozen preview state.
+                    withPerFrameCsmDepthBounds(this.shadowGenerator, () => this.renderEffectCaptureFrame(performance.now() - this.lastRenderTimestampMs));
+                } finally { this.engine.endFrame(); }
+            }
+            if (readback) return await this.readExportRenderFrameAsync("opaque", deadline - performance.now());
+            return undefined;
+        } finally {
+            this.releaseExportRenderSurface();
+            this.suspendSceneRenderCount--;
+        }
     }
 
     private readonly materialModeRuntimeIds = new WeakMap<object, number>();
@@ -16760,7 +16800,7 @@ uniform vec4 mmdToonMorphAdd;
             && !this.frameGraphPostEffectsRebuildScheduled;
     }
 
-    public async waitForPostEffectBackendReadyForCapture(timeoutMs = 8_000): Promise<boolean> {
+    public async waitForPostEffectBackendReadyForCapture(timeoutMs = 8_000, waitForProgress = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()))): Promise<boolean> {
         const startedAt = performance.now();
         const timeout = Math.max(1, timeoutMs);
         // Prewarm every authored ON interval before the export loop freezes rendering.
@@ -16801,9 +16841,7 @@ uniform vec4 mmdToonMorphAdd;
         }
 
         while (performance.now() - startedAt < timeout) {
-            await new Promise<void>((resolve) => {
-                requestAnimationFrame(() => resolve());
-            });
+            await waitForProgress();
             if (isReady()) {
                 return true;
             }
@@ -16856,12 +16894,12 @@ uniform vec4 mmdToonMorphAdd;
         return diagnostics;
     }
 
-    public async readExportRenderFrameAsync(alphaMode: "straight" | "opaque" = "opaque"): Promise<RenderedExportFrame> {
+    public async readExportRenderFrameAsync(alphaMode: "straight" | "opaque" = "opaque", timeoutMs?: number): Promise<RenderedExportFrame> {
         const surface = this.exportRenderSurface;
         if (!surface) {
             throw new Error("Export render surface is not prepared");
         }
-        return await surface.readFrameAsync(alphaMode);
+        return await surface.readFrameAsync(alphaMode, timeoutMs);
     }
 
     public releaseExportRenderSurface(): void {

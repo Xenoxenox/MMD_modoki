@@ -84,8 +84,9 @@ export const automationTools = {
 } as const;
 export type AutomationToolName = keyof typeof automationTools;
 export type AutomationTarget = z.infer<typeof target>;
-export type AutomationRequest = { requestId: string; sessionId: string; grant: number; tool: AutomationToolName; args: unknown; includeViewportPhysics?: boolean };
-export type AutomationResult = { data: Record<string, unknown>; image?: { data: string; mimeType: "image/png" | "image/jpeg" }; images?: { data: string; mimeType: "image/png" | "image/jpeg" }[]; viewportPhysics?: PhysicsObservation };
+export type AutomationViewportFrame = { width: number; height: number; pixels: Uint8Array; pixelRatio?: number };
+export type AutomationRequest = { requestId: string; sessionId: string; grant: number; tool: AutomationToolName; args: unknown; includeViewportPhysics?: boolean; windowMinimized?: boolean };
+export type AutomationResult = { data: Record<string, unknown>; image?: { data: string; mimeType: "image/png" | "image/jpeg" }; images?: { data: string; mimeType: "image/png" | "image/jpeg" }[]; viewportPhysics?: PhysicsObservation; viewportFrame?: AutomationViewportFrame };
 export type AutomationReply = { requestId: string; result?: AutomationResult; error?: string; failure?: AutomationFailure };
 export type AutomationState = { enabled: boolean; editable: boolean; detailedDiagnostics: boolean; sessionId: string; grant: number; endpoint: string | null; connectionNotice?: { previousPort: number; port: number }; error?: string };
 export type AutomationApi = {

@@ -32,7 +32,7 @@ function group(codes: string[], message: string, recovery: Recovery, effects: Ru
 }
 
 group(["SNAPSHOT_NOT_FOUND"], "比較画像が失効または上限により破棄されています。mmd_list_snapshotsでIDを確認し、必要なら再撮影してください。", "refresh_context", "none", "viewport-comparison");
-group(["RENDER_UNAVAILABLE"], "期限内に描画フレームを観測できませんでした。ウィンドウ表示と実行状態を確認し、contextを再取得してください。物理収束は待機対象ではありません。", "user_action", "none", "viewport-comparison");
+group(["RENDER_UNAVAILABLE"], "8秒以内に描画フレームを観測できませんでした。最小化や他ウィンドウによる遮蔽は通常、復元が不要です。mmd_get_diagnosticsで実行状態を確認してください。物理収束は待機対象ではありません。", "wait", "none", "viewport-comparison");
 group(["MORPH_NOT_FOUND"], "対象モーフの現在値を取得できません。mmd_inspect(kind:morphs)で選択中モデルの対象と状態を再取得してください。", "refresh_context", "none", "morph-batch");
 group(["CONVERSION_FAILED"], "ローカル変換を完了できませんでした。入力形式とローカルログを確認してください。バッチの処理済み出力は残ります。", "inspect_operation", "unknown", "file-tools");
 group(["BODY_CORRECTION_UNAVAILABLE"], "体格を比較できる別モデルと、補正対象モデルのモーションが必要です。モデル選択とdryRun結果を確認してください。", "correct_input", "none", "file-tools");
@@ -60,13 +60,13 @@ group(["TARGET_NOT_FOUND"], "対象切替を完了できませんでした。現
 group(["KEY_KIND_MISMATCH", "IK_TRACKS_MISMATCH", "BONE_CONTROL_LOCKED"], "キー種別、IK名、またはボーンの操作制約と入力が一致しません。", "correct_input", "none", "keyframes");
 group(["KEY_VALUE_OUT_OF_RANGE", "FRAME_OUT_OF_RANGE", "EDIT_TOO_LARGE"], "値または編集件数が許容範囲を超えています。値を修正するか編集を分けてください。", "correct_input", "none", "timeline-transforms");
 group(["EXTERNAL_PARENT_KEY_UNSUPPORTED", "SETTING_UNAVAILABLE", "UNKNOWN_TOOL"], "この操作は現在の対象またはMCP入口では利用できません。対応表を確認してください。", "unsupported", "none", "ui-coverage");
-group(["CAPTURE_UNAVAILABLE", "CAPTURE_TOO_LARGE"], "現在のviewport画像を取得できません。ウィンドウ表示とstatusを確認してください。", "user_action", "none", "viewport");
+group(["CAPTURE_UNAVAILABLE", "CAPTURE_TOO_LARGE"], "現在のviewport画像を取得できません。理由とstatusを確認してください。最小化・遮蔽だけを理由にウィンドウを復元する必要はありません。", "user_action", "none", "viewport");
 const captureFailureRules: Record<z.infer<typeof captureFailureReasonSchema>, Pick<Rule, "message" | "recovery">> = {
     window_destroyed: { message: "撮影対象のウィンドウは閉じられています。targetを指定せずmmd_get_contextを呼び、公開中の対象を選び直してください。", recovery: "refresh_context" },
-    window_minimized: { message: "撮影対象のウィンドウが最小化されています。ユーザーがウィンドウを元に戻し、viewportが表示されてから再撮影してください。", recovery: "user_action" },
+    window_minimized: { message: "最小化中の描画を取得できませんでした。最小化中でも通常は撮影できます。mmd_get_diagnosticsで実行状態を確認してください。", recovery: "wait" },
     window_hidden: { message: "撮影対象のウィンドウが非表示です。ユーザーがウィンドウを表示し、viewportが見えることを確認してから再撮影してください。", recovery: "user_action" },
     invalid_rect: { message: "撮影できる大きさのviewport表示領域がありません。ウィンドウのサイズとviewportの表示を確認してから再撮影してください。", recovery: "user_action" },
-    empty_image: { message: "撮影結果が空でした。ウィンドウを表示してviewportの描画を確認し、mmd_wait_for_render後に再撮影してください。", recovery: "user_action" },
+    empty_image: { message: "撮影結果が空でした。mmd_wait_for_renderで描画を確認してから再撮影してください。", recovery: "wait" },
     viewport_missing: { message: "撮影対象のviewportが見つかりません。エディタの初期化や読み込みの完了を確認し、viewportが表示されてから再撮影してください。", recovery: "user_action" },
     editor_busy: { message: "編集中の操作やダイアログのため撮影できません。mmd_get_diagnosticsでstatusの理由を確認し、処理やユーザー操作の完了後に再撮影してください。", recovery: "wait" },
 };
