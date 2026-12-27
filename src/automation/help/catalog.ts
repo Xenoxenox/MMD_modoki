@@ -121,7 +121,7 @@ export const automationHelpTopics: readonly AutomationHelpTopic[] = [
     {
         id: "model-inventory", title: "モデルのボーン・モーフ・材質一覧", aliases: ["inventory", "list bones", "list morphs", "list materials", "名前", "一覧", "ボーン", "モーフ", "材質"],
         status: "implemented", summary: "mmd_inspectで指定モデルの編集対象を一覧取得。モデル本体の非公開とは区別します。",
-        body: "mmd_get_context.modelsのinstanceIdを使い、mmd_inspectへtarget、modelInstanceId、kind:bones|morphs|materialsを指定。モデルが未選択でも参照のみの権限で取得でき、GUIの選択を変更しません。totalCount、各項目のindex/name、nextOffset、editRevisionを返します。続きはoffset:nextOffsetとexpectedEditRevisionを指定。bonesは移動/回転可否と現在transform、morphsはcategory(0..4)・panelVisible・現在weight・名前の一意性・編集不可理由、materialsはkey・visible・プリセットIDを取得。indexは一覧内の0始まり番号で、編集toolのID引数ではありません。編集はboneName/morphName/materialKeyを使用。同名のボーン/モーフは編集不可。モーフの編集には対象選択が必要で、未選択ではeditBlockedReason:model_not_selected。取得不能weightはnull。editableはMCP編集許可を与えません。名前・編集値を返しても、頂点・モーフ形状差分・テクスチャ原本・モデルバイナリは返しません。",
+        body: "mmd_get_context.modelsのinstanceIdを使い、mmd_inspectへtarget、modelInstanceId、kind:bones|morphs|materialsを指定。モデルが未選択でも参照のみの権限で取得でき、GUIの選択を変更しません。totalCount、各項目のindex/name、nextOffset、editRevisionを返します。続きはoffset:nextOffsetとexpectedEditRevisionを指定。bonesは移動/回転可否と現在transform、morphsはcategory(0..4)・panelVisible・現在weight・名前の一意性・編集不可理由、materialsはkey・visible（ユーザー設定）・alpha（実効値）・excludedByZeroAlpha（alphaが0以下のため描画対象外）・プリセットIDを取得。indexは一覧内の0始まり番号で、編集toolのID引数ではありません。編集はboneName/morphName/materialKeyを使用。同名のボーン/モーフは編集不可。モーフの編集には対象選択が必要で、未選択ではeditBlockedReason:model_not_selected。取得不能weightはnull。editableはMCP編集許可を与えません。名前・編集値を返しても、頂点・モーフ形状差分・テクスチャ原本・モデルバイナリは返しません。",
     },
     {
         id: "diagnostics", title: "診断・エラー・操作できない理由", aliases: ["diagnostic", "error", "status", "busy", "診断", "エラー", "失敗", "待機"],
@@ -156,7 +156,7 @@ export const automationHelpTopics: readonly AutomationHelpTopic[] = [
     {
         id: "materials", title: "材質の表示と設定", aliases: ["material visibility", "材質を消す", "表示切替", "PBR"],
         status: "partial", summary: "モデル/アクセサリの表示・内蔵preset・リセットを一括操作できます。",
-        body: "mmd_inspect(kind:materials,modelInstanceId)でkey/name/visibleとプリセットIDを参照。mmd_set_material_visibilityへmodelInstanceId,materialKey,visibleを指定。通常/PBR共通。非表示はalpha=0と区別します。mmd_list_material_presets/mmd_set_material_presetはモデル/アクセサリの内蔵presetを扱います。使い方はcontrol-catalog、通常/PBR切替はui-operationsを参照。一括操作・事前検証はmaterial-batchを参照。詳細値の参照は追加許可付きdetailed-diagnostics。これら材質設定はUndo対象外。モデルやテクスチャ本体は返しません。",
+        body: "mmd_inspect(kind:materials,modelInstanceId)でkey/name/visibleとプリセットIDを参照。mmd_set_material_visibilityへmodelInstanceId,materialKey,visibleを指定。通常/PBR共通。visibleはユーザー設定です。alphaが0以下の範囲はvisibleにかかわらず描画されず、excludedByZeroAlphaで判別できます。mmd_list_material_presets/mmd_set_material_presetはモデル/アクセサリの内蔵presetを扱います。使い方はcontrol-catalog、通常/PBR切替はui-operationsを参照。一括操作・事前検証はmaterial-batchを参照。詳細値の参照は追加許可付きdetailed-diagnostics。これら材質設定はUndo対象外。モデルやテクスチャ本体は返しません。",
     },
     {
         id: "keyframes", title: "キーフレームと補間の一括編集", aliases: ["keyframe", "timeline", "キーフレーム", "補間", "登録", "移動", "コピー", "削除"],

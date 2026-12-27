@@ -460,11 +460,15 @@ export function writePmx(model) {
         writer.text(morph.name); writer.text(morph.name);
         writer.uint8(4); writer.uint8(8); // Other panel, material morph
         writer.int32(1);
-        writer.int8(morph.materialIndex); writer.uint8(0); // multiply
+        const additive = morph.operation === "add";
+        const neutral = additive ? 0 : 1;
+        const rgb = [neutral, neutral, neutral];
+        const rgba = [...rgb, neutral];
+        writer.int8(morph.materialIndex); writer.uint8(additive ? 1 : 0);
         writer.vector(morph.diffuse);
-        writer.vector([1, 1, 1]); writer.float32(1);
-        writer.vector([1, 1, 1]); writer.vector([1, 1, 1, 1]); writer.float32(1);
-        writer.vector([1, 1, 1, 1]); writer.vector([1, 1, 1, 1]); writer.vector(morph.toon);
+        writer.vector(rgb); writer.float32(neutral);
+        writer.vector(rgb); writer.vector(rgba); writer.float32(neutral);
+        writer.vector(rgba); writer.vector(rgba); writer.vector(morph.toon);
     }
     if (model.materialSwitchMorph) {
         writer.text("材質テスト"); writer.text("Material Test");

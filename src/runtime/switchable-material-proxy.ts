@@ -1,10 +1,10 @@
 import type { Material } from "@babylonjs/core/Materials/material";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
-import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { MmdStandardMaterial } from "babylon-mmd/esm/Loader/mmdStandardMaterial";
 import type { IMmdMaterialProxy } from "babylon-mmd/esm/Runtime/IMmdMaterialProxy";
 import { PbrMaterialProxy } from "./pbr-material-proxy";
 import { SceneToonMaterialProxy } from "./scene-toon-material-proxy";
+import { isMaterialExcludedByAlpha } from "../scene/material-visibility-controller";
 
 // The runtime retains this bridge for its entire lifetime. Only its material
 // delegate changes; bone/morph controllers and physics objects stay untouched.
@@ -12,16 +12,17 @@ const bridges = new WeakMap<Material, SwitchableMaterialProxy>();
 export class SwitchableMaterialProxy implements IMmdMaterialProxy {
     private delegate: IMmdMaterialProxy;
     private readonly delegates = new WeakMap<Material, IMmdMaterialProxy>();
+    private onAlphaVisibilityChanged?: () => void;
 
-    constructor(material: Material, private readonly meshes: readonly Mesh[]) {
+    constructor(private material: Material) {
         this.delegate = this.createDelegate(material);
         bridges.set(material, this);
     }
 
     private createDelegate(material: Material): IMmdMaterialProxy {
         const delegate = material instanceof PBRMaterial
-            ? new PbrMaterialProxy(material, this.meshes)
-            : new SceneToonMaterialProxy(material as MmdStandardMaterial, this.meshes);
+            ? new PbrMaterialProxy(material)
+            : new SceneToonMaterialProxy(material as MmdStandardMaterial);
         this.delegates.set(material, delegate);
         return delegate;
     }
@@ -30,6 +31,7 @@ export class SwitchableMaterialProxy implements IMmdMaterialProxy {
         const bridge = bridges.get(source);
         if (!bridge) throw new Error("Material morph bridge unavailable");
         bridge.delegate = bridge.delegates.get(target) ?? bridge.createDelegate(target);
+        bridge.material = target;
         if (reset) {
             bridge.delegate.reset();
             bridge.delegate.applyChanges();
@@ -42,9 +44,18 @@ export class SwitchableMaterialProxy implements IMmdMaterialProxy {
         if (bridge) bridge.delegate = bridge.createDelegate(material);
     }
 
+    public static observeAlphaVisibility(material: Material, listener: () => void): void {
+        const bridge = bridges.get(material);
+        if (bridge) bridge.onAlphaVisibilityChanged = listener;
+    }
+
     public static has(material: Material): boolean { return bridges.has(material); }
     public reset(): void { this.delegate.reset(); }
-    public applyChanges(): void { this.delegate.applyChanges(); }
+    public applyChanges(): void {
+        const excluded = isMaterialExcludedByAlpha(this.material.alpha);
+        this.delegate.applyChanges();
+        if (excluded !== isMaterialExcludedByAlpha(this.material.alpha)) this.onAlphaVisibilityChanged?.();
+    }
     public get diffuse() { return this.delegate.diffuse; }
     public get specular() { return this.delegate.specular; }
     public get ambient() { return this.delegate.ambient; }

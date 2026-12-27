@@ -1,4 +1,3 @@
-import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { MmdStandardMaterial } from "babylon-mmd/esm/Loader/mmdStandardMaterial";
 import type { Vec4 } from "babylon-mmd/esm/Loader/Parser/mmdTypes";
 import { StandardMaterialProxy } from "babylon-mmd/esm/Runtime/standardMaterialProxy";
@@ -15,8 +14,10 @@ export class SceneToonMaterialProxy extends StandardMaterialProxy {
     private readonly initialEdgeColor: Vec4;
     private readonly initialEdgeSize: number;
 
-    constructor(private readonly material: MmdStandardMaterial, meshes: readonly Mesh[]) {
-        super(material, meshes);
+    constructor(private readonly material: MmdStandardMaterial) {
+        // The app owns draw-range visibility. The upstream proxy must not hide
+        // entire meshes, which can contain other materials or be hidden by the user.
+        super(material, []);
         this.initialEdgeColor = [material.outlineColor.r, material.outlineColor.g, material.outlineColor.b, material.outlineAlpha];
         this.initialEdgeSize = material.outlineWidth;
         this.reset();

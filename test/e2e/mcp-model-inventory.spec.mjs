@@ -38,7 +38,7 @@ for (const backend of ["frameGraph", "classic"]) test(`MCP read-only model inven
             const allowed = {
                 bones: ["index", "name", "nameUnique", "transform", "movable", "rotatable", "editable"],
                 morphs: ["index", "name", "weight", "nameUnique", "editable", "editBlockedReason", "category", "panelVisible"],
-                materials: ["index", "key", "name", "visible", "presetId", "pbrPresetId"],
+                materials: ["index", "key", "name", "visible", "presetId", "pbrPresetId", "alpha", "excludedByZeroAlpha"],
             };
             for (const kind of ["bones", "morphs", "materials"]) {
                 const items = [];
@@ -60,6 +60,7 @@ for (const backend of ["frameGraph", "classic"]) test(`MCP read-only model inven
                     expect(item.index).toBe(index);
                     expect(Object.keys(item).every(key => allowed[kind].includes(key))).toBe(true);
                     if (kind === "morphs") expect(item).toMatchObject({ editable: false, editBlockedReason: "model_not_selected" });
+                    if (kind === "materials") expect(item).toMatchObject({ alpha: 1, excludedByZeroAlpha: false });
                 });
             }
             const after = (await rpc("mmd_get_context")).structuredContent;

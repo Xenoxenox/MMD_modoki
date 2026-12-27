@@ -1,7 +1,6 @@
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Material } from "@babylonjs/core/Materials/material";
 import type { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
-import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { describe, expect, it } from "vitest";
 import { PbrMaterialProxy } from "./pbr-material-proxy";
 
@@ -19,8 +18,7 @@ function createMaterial(): PBRMaterial {
 describe("PbrMaterialProxy", () => {
     it("applies MMD material morph values to PBR properties", () => {
         const material = createMaterial();
-        const mesh = { isVisible: true } as Mesh;
-        const proxy = new PbrMaterialProxy(material, [mesh]);
+        const proxy = new PbrMaterialProxy(material);
 
         proxy.diffuse[0] = 0.8;
         proxy.diffuse[3] = 0.5;
@@ -35,19 +33,17 @@ describe("PbrMaterialProxy", () => {
         expect(material.reflectionColor.g).toBe(0.9);
         expect(material.ambientColor.b).toBe(0.75);
         expect(material.roughness).toBe(0.8);
-        expect(mesh.isVisible).toBe(true);
     });
 
-    it("restores initial values and hides fully transparent meshes", () => {
+    it("restores initial values after a fully transparent morph", () => {
         const material = createMaterial();
-        const mesh = { isVisible: true } as Mesh;
-        const proxy = new PbrMaterialProxy(material, [mesh]);
+        const proxy = new PbrMaterialProxy(material);
 
         proxy.diffuse[0] = 1;
         proxy.diffuse[3] = 0;
         proxy.shininess = 100;
         proxy.applyChanges();
-        expect(mesh.isVisible).toBe(false);
+        expect(material.alpha).toBe(0);
 
         proxy.reset();
         proxy.applyChanges();
@@ -55,6 +51,5 @@ describe("PbrMaterialProxy", () => {
         expect(material.alpha).toBe(1);
         expect(material.roughness).toBe(0.35);
         expect(material.transparencyMode).toBe(Material.MATERIAL_OPAQUE);
-        expect(mesh.isVisible).toBe(true);
     });
 });

@@ -2,12 +2,18 @@ import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { SubMesh } from "@babylonjs/core/Meshes/subMesh";
 import { MultiMaterial } from "@babylonjs/core/Materials/multiMaterial";
 
+export function isMaterialExcludedByAlpha(alpha: number): boolean {
+    return !(alpha > 0);
+}
+
 type MaskedMesh = { source: SubMesh[]; hidden: SubMesh[] };
 
 /** Exclude hidden draw ranges without changing geometry, alpha, or morph state. */
 export class MaterialVisibilityController {
     private readonly masked = new WeakMap<AbstractMesh, MaskedMesh>();
     private readonly observed = new WeakSet<AbstractMesh>();
+
+    constructor(private readonly usesEffectiveAlpha: (mesh: AbstractMesh) => boolean = () => true) {}
 
     public sync(meshes: readonly AbstractMesh[], isVisible: (material: object) => boolean): void {
         for (const mesh of meshes) {
@@ -16,10 +22,11 @@ export class MaterialVisibilityController {
             const source = previous?.source ?? mesh.subMeshes;
             if (!source?.length) continue;
             const material = mesh.material;
+            const usesEffectiveAlpha = this.usesEffectiveAlpha(mesh);
             const visible = source.filter(subMesh => {
                 const target = material instanceof MultiMaterial
                     ? material.subMaterials[subMesh.materialIndex] : material;
-                return !target || isVisible(target);
+                return !target || (isVisible(target) && (!usesEffectiveAlpha || !isMaterialExcludedByAlpha(target.alpha)));
             });
             // Preset/pipeline changes while hidden did not visit these ranges.
             // Reset each range when it returns, including a partial restoration.
