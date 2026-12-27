@@ -37,26 +37,30 @@ describe("material draw visibility", () => {
             material.transparencyMode = 0;
             mesh.material = material;
             const ranges = mesh.subMeshes;
-            const proxy = new SwitchableMaterialProxy(material, [mesh]);
+            const proxy = new SwitchableMaterialProxy(material);
             const controller = new MaterialVisibilityController();
-            controller.sync([mesh], () => false);
+            let shown = false;
+            SwitchableMaterialProxy.observeAlphaVisibility(material, () => controller.sync([mesh], () => shown));
+            controller.sync([mesh], () => shown);
             expect(mesh.subMeshes).toEqual([]);
             expect(material.alpha).toBe(1);
             proxy.diffuse[3] = 0;
             proxy.applyChanges();
-            controller.sync([mesh], () => false);
             expect(mesh.subMeshes).toEqual([]);
             proxy.diffuse[3] = 0.4;
             proxy.applyChanges();
-            controller.sync([mesh], () => false);
             expect(mesh.subMeshes).toEqual([]);
-            controller.sync([mesh], () => true);
+            shown = true;
+            controller.sync([mesh], () => shown);
             expect(mesh.subMeshes).toBe(ranges);
             expect(material.alpha).toBe(0.4);
             proxy.diffuse[3] = 0;
             proxy.applyChanges();
-            controller.sync([mesh], () => true);
             expect(mesh.subMeshes).toEqual([]);
+            expect(mesh.isVisible).toBe(true);
+            proxy.reset();
+            proxy.applyChanges();
+            expect(mesh.subMeshes).toBe(ranges);
         } finally { scene.dispose(); engine.dispose(); }
     });
 

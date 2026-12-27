@@ -34,6 +34,7 @@ import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 import { GlowLayer } from "@babylonjs/core/Layers/glowLayer";
 import { Effect } from "@babylonjs/core/Materials/effect";
 import { Material } from "@babylonjs/core/Materials/material";
+import { isMaterialExcludedByAlpha } from "./material-visibility-controller";
 import { releaseWebGpuEffects } from "../render/material-effect-invalidation";
 import { RenderTargetTexture } from "@babylonjs/core/Materials/Textures/renderTargetTexture";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
@@ -2345,6 +2346,8 @@ export function getWgslModelShaderStates(host: MaterialShaderHost): Array<{
         pbrPresetId: PbrMaterialShaderPreset;
         externalWgslPath: string | null;
         visible: boolean;
+        alpha: number | null;
+        excludedByZeroAlpha: boolean;
     }>;
 }> {
     return host.sceneModels.map((entry: MaterialShaderSceneModel, modelIndex: number) => ({
@@ -2353,14 +2356,17 @@ export function getWgslModelShaderStates(host: MaterialShaderHost): Array<{
         modelPath: entry.info.path,
         active: entry.model === host.currentModel,
         materialPipeline: entry.materialPipeline ?? DEFAULT_MMD_MATERIAL_PIPELINE_PRESET,
-        materials: entry.materials.map((material) => ({
-            key: material.key,
-            name: material.name,
-            presetId: getWgslMaterialShaderPresetForMaterial(host, material.material),
-            pbrPresetId: getPbrMaterialShaderPreset(material.material),
-            externalWgslPath: getExternalWgslToonShaderPathForMaterial(host, material.material),
-            visible: host.isMaterialVisible?.(material.material) !== false,
-        })),
+        materials: entry.materials.map(({ key, name, material }) => {
+            const alpha = typeof material.alpha === "number" ? material.alpha : null;
+            return {
+                key, name, alpha,
+                presetId: getWgslMaterialShaderPresetForMaterial(host, material),
+                pbrPresetId: getPbrMaterialShaderPreset(material),
+                externalWgslPath: getExternalWgslToonShaderPathForMaterial(host, material),
+                visible: host.isMaterialVisible?.(material) !== false,
+                excludedByZeroAlpha: alpha !== null && isMaterialExcludedByAlpha(alpha),
+            };
+        }),
     }));
 }
 

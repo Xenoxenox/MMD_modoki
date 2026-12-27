@@ -57,7 +57,7 @@ it("updates only the affected PBR MMD-like shadow tint and keeps it through morp
         };
         const shading = host as unknown as Parameters<typeof applyToonShadowInfluenceToMeshes>[0];
         const otherBefore = shadow(other);
-        const morph = new SwitchableMaterialProxy(material, []);
+        const morph = new SwitchableMaterialProxy(material);
         morph.diffuse[0] = 0.2;
         morph.applyChanges();
         applyToonShadowInfluenceToMeshes(shading, [mesh]);

@@ -53,7 +53,7 @@ describe("switchable material morph bridge", () => {
             applySceneShading(mesh);
             const before = sceneShadingForShader(material);
             expect(before).toEqual({ light: [1.2, 1.3, 1.4, 0.6], shadow: [0.2, 0.3, 0.4, 0.75] });
-            const proxy = new SwitchableMaterialProxy(material, []);
+            const proxy = new SwitchableMaterialProxy(material);
             for (const [weight, multiply] of [[0.001, 0.999], [1, 0], [0, 1]]) {
                 applyMultiplyMorph(proxy, weight);
                 expect(sceneShadingForShader(material)).toEqual(before);
@@ -67,7 +67,7 @@ describe("switchable material morph bridge", () => {
     it("keeps a new scene shadow color during and after an active Toon morph", () => {
         withToonMaterial((material, mesh) => {
             applySceneShading(mesh);
-            const proxy = new SwitchableMaterialProxy(material, []);
+            const proxy = new SwitchableMaterialProxy(material);
             applyMultiplyMorph(proxy, 1);
             applySceneShading(mesh, new Color3(0.7, 0.2, 0.1));
             expect(sceneShadingForShader(material).shadow).toEqual([0.7, 0.2, 0.1, 0.75]);
@@ -80,7 +80,7 @@ describe("switchable material morph bridge", () => {
     it("preserves an authored nonuniform Toon multiply and an independent add", () => {
         withToonMaterial((material, mesh) => {
             applySceneShading(mesh);
-            const proxy = new SwitchableMaterialProxy(material, []);
+            const proxy = new SwitchableMaterialProxy(material);
             proxy.toonTextureMultiplicativeColor[1] = 0.6;
             proxy.toonTextureAdditiveColor[0] = 0.2;
             proxy.toonTextureAdditiveColor[2] = -0.1;
@@ -97,7 +97,7 @@ describe("switchable material morph bridge", () => {
             material.toonTexture?.dispose();
             material.toonTexture = null;
             applySceneShading(mesh);
-            const proxy = new SwitchableMaterialProxy(material, []);
+            const proxy = new SwitchableMaterialProxy(material);
             proxy.diffuse[1] = 0.4;
             proxy.toonTextureAdditiveColor[2] = 0.3;
             proxy.applyChanges();
@@ -117,7 +117,7 @@ describe("switchable material morph bridge", () => {
             const secondMesh = new Mesh("second mesh", scene);
             secondMesh.material = second;
             applySceneShading(secondMesh, new Color3(0.5, 0.6, 0.7));
-            const proxy = new SwitchableMaterialProxy(first, []);
+            const proxy = new SwitchableMaterialProxy(first);
             applyMultiplyMorph(proxy, 1);
             SwitchableMaterialProxy.retarget(first, second);
             expect(getToonMorphColors(second).multiply).toEqual([1, 1, 1, 1]);
@@ -138,7 +138,7 @@ describe("switchable material morph bridge", () => {
             const b = new PBRMaterial("b", scene);
             a.albedoColor.set(0.2, 0.3, 0.4);
             b.albedoColor.set(0.7, 0.8, 0.9);
-            const bridge = new SwitchableMaterialProxy(a, []);
+            const bridge = new SwitchableMaterialProxy(a);
             bridge.diffuse[0] = 0.5;
             bridge.applyChanges();
             SwitchableMaterialProxy.retarget(a, b);

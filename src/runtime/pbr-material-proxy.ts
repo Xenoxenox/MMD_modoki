@@ -1,6 +1,5 @@
 import { Material } from "@babylonjs/core/Materials/material";
 import type { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
-import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { Vec3, Vec4 } from "babylon-mmd/esm/Loader/Parser/mmdTypes";
 import type { IMmdMaterialProxy } from "babylon-mmd/esm/Runtime/IMmdMaterialProxy";
 
@@ -34,10 +33,7 @@ export class PbrMaterialProxy implements IMmdMaterialProxy {
     private readonly initialAmbient: Vec3;
     private readonly initialTransparencyMode: number | null;
 
-    constructor(
-        private readonly material: PBRMaterial,
-        private readonly referencedMeshes: readonly Mesh[],
-    ) {
+    constructor(private readonly material: PBRMaterial) {
         const albedo = material.albedoColor;
         this.diffuse = [albedo.r, albedo.g, albedo.b, material.alpha];
         const reflection = material.reflectionColor;
@@ -70,11 +66,6 @@ export class PbrMaterialProxy implements IMmdMaterialProxy {
         this.material.transparencyMode = this.diffuse[3] === 1
             ? this.initialTransparencyMode
             : Material.MATERIAL_ALPHABLEND;
-
-        const visible = this.diffuse[3] > 0;
-        for (const mesh of this.referencedMeshes) {
-            mesh.isVisible = visible;
-        }
 
         this.material.reflectionColor.set(this.specular[0], this.specular[1], this.specular[2]);
         this.material.roughness = Math.max(0, Math.min(1, finiteOr(this.shininess, 0) / 100));

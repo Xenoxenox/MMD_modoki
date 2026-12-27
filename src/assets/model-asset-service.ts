@@ -596,6 +596,7 @@ type ModelAssetHost = {
         }>;
     }>;
     refreshRigidBodyVisualizerTarget(): void;
+    syncModelMaterialDrawRanges(meshes: readonly Mesh[]): void;
     syncLuminousGlowLayer?: () => void;
     syncGlobalIlluminationSceneModels?: () => void;
     syncIblShadowsScene?: () => void;
@@ -1379,6 +1380,7 @@ export async function loadPMX(
         const materialFlagMap = host.buildPmxMaterialFlagMap(mmdMetadata);
         attachMaterialCompileDiagnostics(fileName, result.meshes as Mesh[]);
         let materialOrder = 0;
+        const meshesByMaterial = new Map<object, Mesh[]>();
         const shadowCasterMeshes: Mesh[] = [];
         const standardReceiveShadows = new Map<Mesh, boolean>();
         for (const mesh of result.meshes) {
@@ -1403,6 +1405,9 @@ export async function loadPMX(
 
             if (mesh.material) {
                 visitModelMaterials(mesh, (material) => {
+                    const meshes = meshesByMaterial.get(material);
+                    if (!meshes) meshesByMaterial.set(material, [mesh as Mesh]);
+                    else if (meshes[meshes.length - 1] !== mesh) meshes.push(mesh as Mesh);
                     host.applyMmdMaterialCompatibilityFixes(material);
                     if (renderOrderMode === "mmd-fixed") {
                         applyMmdFixedAlphaBlend(material);
@@ -1419,6 +1424,7 @@ export async function loadPMX(
         host.applyAlphaTextureDebugToMeshes?.(fileName, result.meshes as Mesh[]);
         host.applyDebugMaterialOverrideToMeshes?.(fileName, result.meshes as Mesh[]);
         useParentMeshBoundsForSubMeshes(result.meshes as Mesh[]);
+        host.syncModelMaterialDrawRanges(result.meshes as Mesh[]);
         await waitForMmdMaterialPluginsReady(fileName, result.meshes as Mesh[]);
         restoreMaterialDirtyMechanismAfterImport(host.scene, result.meshes as Mesh[]);
         logModelMaterialVisibilitySummary(fileName, result.meshes as Mesh[], "after-material-setup");
@@ -1445,6 +1451,10 @@ export async function loadPMX(
             logWarn("asset", "Cyclic GroupMorph reference was skipped during expansion", { fileName });
         }
         pendingRuntime = mmdModel;
+        for (const material of mmdMesh.metadata.materials) {
+            const meshes = meshesByMaterial.get(material);
+            if (meshes) SwitchableMaterialProxy.observeAlphaVisibility(material, () => host.syncModelMaterialDrawRanges(meshes));
+        }
         logModelMaterialVisibilitySummary(fileName, result.meshes as Mesh[], "after-runtime-model-created");
         logSuspiciousMaterialAlphaDiagnostics(fileName, result.meshes as Mesh[], "after-runtime-model-created");
         logAlphaTextureKeptOpaqueCandidates(fileName, result.meshes as Mesh[], "after-runtime-model-created");

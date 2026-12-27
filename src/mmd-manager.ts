@@ -162,7 +162,7 @@ import { loadPMX as loadPMXImpl } from "./assets/model-asset-service";
 import { prepareModelMaterialSwitch, type PreparedMaterialSwitch } from "./assets/model-material-switch";
 import { SwitchableMaterialProxy } from "./runtime/switchable-material-proxy";
 import { getToonMorphColors } from "./runtime/scene-toon-material-proxy";
-import { MaterialVisibilityController } from "./scene/material-visibility-controller";
+import { isMaterialExcludedByAlpha, MaterialVisibilityController } from "./scene/material-visibility-controller";
 import { captureMaterialBank, type MaterialSettingsByMode } from "./project/material-mode-state";
 import { validateExternalParentTransaction, type ExternalParentIssue } from "./editor/external-parent-transaction";
 import type { KeyframeTransaction } from "./actions/keyframe-transaction";
@@ -999,7 +999,7 @@ export interface WgslModelShaderInfo {
     modelPath: string;
     active: boolean;
     materialPipeline: MmdMaterialPipelinePreset;
-    materials: WgslMaterialShaderInfo[];
+    materials: (WgslMaterialShaderInfo & { alpha: number | null; excludedByZeroAlpha: boolean })[];
 }
 
 type SceneModelMaterialEntry = {
@@ -2314,11 +2314,13 @@ uniform vec4 mmdToonMorphAdd;
     private modelEdgeColorOverrideEnabledValue = false;
     private modelEdgeColorValue = { r: 0, g: 0, b: 0 };
     private readonly modelEdgeMaterialDefaults = new WeakMap<object, { enabled: boolean; width: number; alpha: number; colorR: number; colorG: number; colorB: number }>();
-    private readonly materialVisibilityController = new MaterialVisibilityController();
+    private readonly mmdMaterialMeshes = new WeakSet<AbstractMesh>();
+    private readonly materialVisibilityController = new MaterialVisibilityController(mesh => this.mmdMaterialMeshes.has(mesh));
     private readonly materialShaderDefaultsByMaterial = new WeakMap<object, MaterialShaderDefaults>();
     private readonly materialShaderPresetByMaterial = new WeakMap<object, WgslMaterialShaderPresetId>();
     private readonly externalWgslToonShaderPathByMaterial = new WeakMap<object, string>();
     private readonly materialHiddenByMaterial = new WeakMap<object, boolean>();
+    private readonly isMaterialNotHidden = (material: object): boolean => !this.materialHiddenByMaterial.has(material);
     private externalWgslToonShaderPathValue: string | null = null;
     private colorCorrectionPostProcess: PostProcess | null = null;
     private exportRenderSurface: ExportRenderSurface | null = null;
@@ -2949,6 +2951,8 @@ uniform vec4 mmdToonMorphAdd;
         } else if (subject.kind === "morph") {
             const weight = entry.model.morph.getMorphWeightFromIndex(subject.index);
             detail.weight = Number.isFinite(weight) ? weight : null;
+        } else if (subject.kind === "material") {
+            detail.excludedByZeroAlpha = typeof detail.alpha === "number" && isMaterialExcludedByAlpha(detail.alpha);
         } else if (subject.kind === "rigidBody") {
             const related = entry.joints.flatMap((joint, index) => joint.rigidbodyIndexA === subject.index || joint.rigidbodyIndexB === subject.index ? [index] : []);
             detail.jointIndices = related.slice(0, 32);
@@ -3741,7 +3745,7 @@ uniform vec4 mmdToonMorphAdd;
                 snapshot.entry.materialSettingsByMode = snapshot.banks;
                 snapshot.entry.renderMeshes.forEach((mesh, i) => { mesh.receiveShadows = snapshot.receivers[i]; });
             }
-            this.materialVisibilityController.sync(this.scene.meshes, material => this.isMaterialVisible(material));
+            this.materialVisibilityController.sync(this.scene.meshes, this.isMaterialNotHidden);
             this.setMmdMaterialPipelinePreset(previous);
             if (this.isEnvironmentLightingEnabled() !== previousEnvironmentLighting) {
                 this.setEnvironmentLightingEnabled(previousEnvironmentLighting);
@@ -4275,7 +4279,7 @@ uniform vec4 mmdToonMorphAdd;
 
     public isMaterialVisible(material: object | null | undefined): boolean {
         if (!material || typeof material !== "object") return true;
-        return this.materialHiddenByMaterial.get(material as object) !== true;
+        return this.isMaterialNotHidden(material);
     }
 
     public toggleModelMaterialVisibility(modelIndex: number, materialKey: string | null): boolean | null {
@@ -4321,7 +4325,9 @@ uniform vec4 mmdToonMorphAdd;
         materialKey: string | null,
         presetId: WgslMaterialShaderPresetId,
     ): boolean {
-        return setWgslMaterialShaderPresetImpl(this, modelIndex, materialKey, presetId);
+        const applied = setWgslMaterialShaderPresetImpl(this, modelIndex, materialKey, presetId);
+        if (applied) this.materialVisibilityController.sync(this.sceneModels[modelIndex].renderMeshes, this.isMaterialNotHidden);
+        return applied;
     }
 
     public onSkinSssPrePassStateChanged(): void {
@@ -4416,6 +4422,7 @@ uniform vec4 mmdToonMorphAdd;
             }
         }
         if (applied) {
+            this.materialVisibilityController.sync(this.sceneModels[modelIndex].renderMeshes, this.isMaterialNotHidden);
             if (nextPreset === "pbr-skin-sss") {
                 // The SSS post-process can already be compiled when a preset
                 // is changed during an Electron session. Force the color-space
@@ -4500,6 +4507,7 @@ uniform vec4 mmdToonMorphAdd;
             const meshes = this.scene.meshes.filter((mesh): mesh is Mesh => mesh instanceof Mesh);
             applied = this.applyAlphaTextureDebugToMeshes("scene-meshes", meshes);
         }
+        if (applied) this.materialVisibilityController.sync(this.scene.meshes, this.isMaterialNotHidden);
         logWarn("asset", "alpha texture debug view requested", {
             storageKey: MmdManager.ALPHA_TEXTURE_DEBUG_STORAGE_KEY,
             sceneModelCount: this.sceneModels.length,
@@ -4526,6 +4534,11 @@ uniform vec4 mmdToonMorphAdd;
         return entry.materials.filter((materialEntry) => materialEntry.key === materialKey);
     }
 
+    public syncModelMaterialDrawRanges(meshes: readonly Mesh[]): void {
+        for (const mesh of meshes) this.mmdMaterialMeshes.add(mesh);
+        this.materialVisibilityController.sync(meshes, this.isMaterialNotHidden);
+    }
+
     private setMaterialHiddenState(material: MmdManagerMaterialLike | null | undefined, hidden: boolean): void {
         if (!material || typeof material !== "object") {
             return;
@@ -4539,8 +4552,7 @@ uniform vec4 mmdToonMorphAdd;
             this.materialHiddenByMaterial.delete(key);
         }
 
-        this.materialVisibilityController.sync(this.scene.meshes,
-            target => this.isMaterialVisible(target));
+        this.materialVisibilityController.sync(this.scene.meshes, this.isMaterialNotHidden);
 
         const outlineDefaults = this.modelEdgeMaterialDefaults.get(key);
         if (hidden) {
@@ -4611,6 +4623,8 @@ uniform vec4 mmdToonMorphAdd;
         pbrBaseline?: "pbr-base" | "pbr-mmd-like",
     ): void {
         applyImportedMaterialShaderStatesImpl(this, modelIndex, states, warnings, modelPath, pbrBaseline);
+        const entry = this.sceneModels[modelIndex];
+        if (entry) this.materialVisibilityController.sync(entry.renderMeshes, this.isMaterialNotHidden);
         this.syncFrameGraphRenderTargetState();
     }
 

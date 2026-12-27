@@ -272,7 +272,10 @@ export function connectAutomationEditor(manager: MmdManager, ui: UIController): 
                 const model = manager.getLoadedModels().find(item => item.instanceId === input.modelInstanceId);
                 if (!model) throw new AutomationError("MODEL_NOT_FOUND");
                 const materials = manager.getWgslModelShaderStates().find(item => item.modelIndex === model.index)?.materials ?? [];
-                return { data: { items: materials.slice(input.offset, input.offset + input.limit).map(({ key, name, visible, presetId, pbrPresetId }, index) => ({ index: input.offset + index, key, name, visible, presetId, pbrPresetId })), modelInstanceId: model.instanceId, totalCount: materials.length, modelContentShared: false, editRevision: revision, nextOffset: input.offset + input.limit < materials.length ? input.offset + input.limit : null } };
+                const items = materials.slice(input.offset, input.offset + input.limit).map(({ key, name, visible, presetId, pbrPresetId, alpha, excludedByZeroAlpha }, index) => ({
+                    index: input.offset + index, key, name, visible, presetId, pbrPresetId, alpha, excludedByZeroAlpha,
+                }));
+                return { data: { items, modelInstanceId: model.instanceId, totalCount: materials.length, modelContentShared: false, editRevision: revision, nextOffset: input.offset + input.limit < materials.length ? input.offset + input.limit : null } };
             }
             if (input.kind === "bones") {
                 const model = manager.getLoadedModels().find(item => item.instanceId === input.modelInstanceId);

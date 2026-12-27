@@ -13,6 +13,8 @@ export class MaterialVisibilityController {
     private readonly masked = new WeakMap<AbstractMesh, MaskedMesh>();
     private readonly observed = new WeakSet<AbstractMesh>();
 
+    constructor(private readonly usesEffectiveAlpha: (mesh: AbstractMesh) => boolean = () => true) {}
+
     public sync(meshes: readonly AbstractMesh[], isVisible: (material: object) => boolean): void {
         for (const mesh of meshes) {
             if (mesh.isDisposed()) continue;
@@ -20,10 +22,11 @@ export class MaterialVisibilityController {
             const source = previous?.source ?? mesh.subMeshes;
             if (!source?.length) continue;
             const material = mesh.material;
+            const usesEffectiveAlpha = this.usesEffectiveAlpha(mesh);
             const visible = source.filter(subMesh => {
                 const target = material instanceof MultiMaterial
                     ? material.subMaterials[subMesh.materialIndex] : material;
-                return !target || (!isMaterialExcludedByAlpha(target.alpha) && isVisible(target));
+                return !target || (isVisible(target) && (!usesEffectiveAlpha || !isMaterialExcludedByAlpha(target.alpha)));
             });
             // Preset/pipeline changes while hidden did not visit these ranges.
             // Reset each range when it returns, including a partial restoration.
