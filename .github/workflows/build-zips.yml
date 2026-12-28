@@ -19,39 +19,13 @@ jobs:
         include:
           - label: Windows Zip
             os: windows-latest
-            maker: zip
             forge_platform: win32
-            forge_arch: x64
             release_platform: windows
-            release_arch: x64
-            release_ext: zip
             artifact_name: mmd-modoki-windows-x64-zip
-          - label: macOS Zip
-            os: macos-15
-            maker: zip
-            forge_platform: darwin
-            forge_arch: ''
-            release_platform: mac
-            release_arch: ''
-            release_ext: zip
-            artifact_name: mmd-modoki-macos-zip
-          - label: macOS DMG
-            os: macos-15
-            maker: dmg
-            forge_platform: darwin
-            forge_arch: arm64
-            release_platform: mac
-            release_arch: arm64
-            release_ext: dmg
-            artifact_name: mmd-modoki-macos-arm64-dmg
           - label: Linux Zip
             os: ubuntu-latest
-            maker: zip
             forge_platform: linux
-            forge_arch: x64
             release_platform: linux
-            release_arch: x64
-            release_ext: zip
             artifact_name: mmd-modoki-linux-x64-zip
 
     steps:
@@ -78,16 +52,9 @@ jobs:
 
       - name: Build release package
         shell: bash
-        run: |
-          ARGS=(-- --platform="${FORGE_PLATFORM}")
-          if [ -n "${FORGE_ARCH}" ]; then
-            ARGS+=(--arch="${FORGE_ARCH}")
-          fi
-          npm run "make:${MAKER}" "${ARGS[@]}"
+        run: npm run make:zip -- --platform="$FORGE_PLATFORM" --arch=x64
         env:
-          MAKER: ${{ matrix.maker }}
           FORGE_PLATFORM: ${{ matrix.forge_platform }}
-          FORGE_ARCH: ${{ matrix.forge_arch }}
 
       - name: Rename package for release
         shell: bash
@@ -100,39 +67,28 @@ jobs:
           packages=()
           while IFS= read -r -d '' package; do
             packages+=("$package")
-          done < <(find "$PACKAGE_ROOT" -type f -name "*.${RELEASE_EXT}" -print0)
+          done < <(find "$PACKAGE_ROOT" -type f -name '*.zip' -print0)
           if [ "${#packages[@]}" -ne 1 ]; then
-            echo "Expected exactly one .$RELEASE_EXT file under $PACKAGE_ROOT, found:"
+            echo "Expected exactly one .zip file under $PACKAGE_ROOT, found:"
             printf '  %s\n' "${packages[@]}"
             exit 1
           fi
           VERSION=$(node -p "require('./package.json').version")
           SOURCE="${packages[0]}"
           TARGET_DIR="$(dirname "$SOURCE")"
-          if [ -n "$RELEASE_ARCH" ]; then
-            TARGET="$TARGET_DIR/MMD.modoki-${RELEASE_PLATFORM}-${RELEASE_ARCH}-${VERSION}.${RELEASE_EXT}"
-          else
-            TARGET="$TARGET_DIR/MMD.modoki-${RELEASE_PLATFORM}-${VERSION}.${RELEASE_EXT}"
-          fi
+          TARGET="$TARGET_DIR/MMD.modoki-${RELEASE_PLATFORM}-x64-${VERSION}.zip"
           if [ "$SOURCE" != "$TARGET" ]; then
             mv "$SOURCE" "$TARGET"
           fi
           echo "Renamed $(basename "$SOURCE") -> $(basename "$TARGET")"
         env:
-          MAKER: ${{ matrix.maker }}
-          FORGE_PLATFORM: ${{ matrix.forge_platform }}
-          FORGE_ARCH: ${{ matrix.forge_arch }}
           RELEASE_PLATFORM: ${{ matrix.release_platform }}
-          RELEASE_ARCH: ${{ matrix.release_arch }}
-          RELEASE_EXT: ${{ matrix.release_ext }}
 
       - name: Upload package artifact
         uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.artifact_name }}
-          path: |
-            out/make/**/*.zip
-            out/make/**/*.dmg
+          path: out/make/**/MMD.modoki-${{ matrix.release_platform }}-x64-*.zip
           if-no-files-found: error
 
   publish-release:
@@ -147,7 +103,7 @@ jobs:
       - name: Download built package artifacts
         uses: actions/download-artifact@v4
         with:
-          pattern: mmd-modoki-*
+          pattern: mmd-modoki-*-x64-zip
           path: release-assets
           merge-multiple: true
 
@@ -159,5 +115,5 @@ jobs:
           prerelease: true
           fail_on_unmatched_files: true
           files: |
-            release-assets/**/*.zip
-            release-assets/**/*.dmg
+            release-assets/**/MMD.modoki-windows-x64-*.zip
+            release-assets/**/MMD.modoki-linux-x64-*.zip
