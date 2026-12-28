@@ -1,13 +1,13 @@
 # リリース手順メモ
 
-更新日: 2026-08-30
+更新日: 2026-12-28
 
 ## 目的
 
 - リリースは `vX.Y.Z` 形式の tag を push して行う。
 - Semver build metadata（例: `0.2.5+fork.1`）を配布パッケージに含めたい場合、Git の refname に `+` 文字を含めることができないため、tag 名にはハイフンを用いた `vX.Y.Z-fork.N` 形式とし、`package.json` とビルド成果物のファイル名でのみ `+` 記号を使用する。
 - 配布物のビルドと GitHub Release への asset 添付は [`.github/workflows/build-zips.yml`](../.github/workflows/build-zips.yml) で行う。
-- tag push 時に Windows / macOS / Linux の ZIP と macOS DMG をビルドし、同じ tag 名の prerelease に自動添付する。
+- tag push 時に Windows x64 ZIP と Linux x64 ZIP をビルドし、同じ tag 名の prerelease に自動添付する。
 
 ## 手順
 
@@ -25,8 +25,8 @@ git push origin vX.Y.Z
 ```
 
 8. tag pushで自動起動したGitHub Actions `Build Release Packages`を確認する。
-9. Windows ZIP / macOS ZIP / macOS DMG / Linux ZIPの4 build jobと、`Publish GitHub Release Assets` jobが成功することを確認する。
-10. GitHub Releasesで生成されたprereleaseと4つのrelease assetを確認する。
+9. `Windows Zip` と `Linux Zip` の2ビルドジョブ、および `Publish GitHub Release Assets` が成功することを確認する。
+10. GitHub Releasesで生成されたprereleaseに2つのZIPが添付されていることを確認する。
 
 tag pushが通常のリリース開始操作である。Gitへのpush認証が利用できる場合、通常リリースの起動だけを目的としてGitHub CLIの追加ログインや`workflow_dispatch`を必須にしない。
 
@@ -63,48 +63,39 @@ GUI確認では、ツールバーの言語選択から5モードへ実際に切�
 workflowや依存関係、packaging設定を変更した場合など、tag作成前にcross-platform packageを確認したいときだけ、`workflow_dispatch`で`main`を手動実行してよい。
 
 - 手動実行にはGitHub Actionsを操作できる認証と、実行する旨の明示的な許可が必要になる。
-- 手動実行はworkflow artifactsを生成するが、GitHub Releaseは作成しない。
+- 手動実行では `Windows Zip` と `Linux Zip` がworkflow artifactを生成し、`Publish GitHub Release Assets` はスキップされる。
 - 正式なrelease assetは、tag pushで起動したworkflowが改めてビルドして添付する。
 - 通常のリリースで毎回行う必須工程にはしない。
 
 ## 自動で作られるもの
 
 - Windows x64 ZIP
-- macOS ZIP（runner default arch）
-- macOS Apple Silicon / arm64 DMG
 - Linux x64 ZIP
-- prereleaseの作成
-- ZIP / DMG assets の release への添付
+- 2つのZIPを添付したprerelease（tag push時）
 
 release 名は `MMD modoki vX.Y.Z` になる。
 現行workflowはrelease本文を設定しないため、本文は空で作成される。公開用の本文が必要な場合は、repository内のrelease noteを別途転記する。
 
 ## OS 別ビルド方針
 
-GitHub Actions の [`build-zips.yml`](../.github/workflows/build-zips.yml) では、次の4配布物を作る。
+GitHub Actions の [`build-zips.yml`](../.github/workflows/build-zips.yml) では、次の2配布物を作る。
 
 | OS | 形式 | Forge platform / arch | release asset |
 | --- | --- | --- | --- |
 | Windows | ZIP | `win32 x64` | `MMD.modoki-windows-x64-<version>.zip` |
-| macOS | ZIP | `darwin` / runner default | `MMD.modoki-mac-<version>.zip` |
-| macOS | DMG | `darwin arm64` | `MMD.modoki-mac-arm64-<version>.dmg` |
 | Linux | ZIP | `linux x64` | `MMD.modoki-linux-x64-<version>.zip` |
 
-macOS は M1 / M2 / M3 / M4 などの Apple Silicon 向けを優先する。
-Intel Mac 向けの明示的な `darwin x64` や universal build は、標準配布対象には含めない。
-要望が増えた場合は matrix に `darwin x64` を追加するか、別途 universal 化を検討する。
-
-macOS ZIP / DMG は現時点では署名 / notarize 済み配布物ではないため、配布案内では初回起動時の Gatekeeper 注意を既知の制限として書く。
+fork のリリースノートには配布対象が Windows と Linux のみであることを記載する。macOS は、GitHub のホスト型 runner の容量不足で全 OS の公開が止まったため、fork の配布対象から外した（[#33](https://github.com/Xenoxenox/MMD_modoki/issues/33)）。
 
 Windows は当面 x64 zip のみを配布する。インストーラや Squirrel 配布は maker 設定には残っているが、release workflow では `make:zip` のみを使う。
 
 ## 確認ポイント
 
 - tagが意図した`main`のcommitを指しているか
-- tag起点workflowの4 build jobとrelease publish jobが成功しているか
-- 4配布物（Windows ZIP / macOS ZIP / macOS DMG / Linux ZIP）が release assets に並んでいるか
+- tag起点workflowの2ビルドジョブとrelease publish jobが成功しているか
+- release assets が Windows ZIP と Linux ZIP の2配布物のみか
 - prerelease 扱いになっているか
-- ZIP / DMG 名が想定した version になっているか
+- ZIP 名が想定した version になっているか
 - release本文が必要な場合、repository内のrelease noteと整合しているか
 - Linux 版の注意事項や既知不具合が必要なら release note に反映されているか
 
